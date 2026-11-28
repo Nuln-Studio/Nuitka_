@@ -10,6 +10,7 @@ pub(crate) mod lock;
 pub(crate) mod log;
 pub(crate) mod msvc_install;
 pub(crate) mod paths;
+pub(crate) mod presets;
 pub(crate) mod python_discovery;
 pub(crate) mod scangcc;
 pub(crate) mod scanmsvc;
@@ -111,7 +112,7 @@ pub(crate) fn status() -> EnvStatus {
     let has_compiler = msvc.is_some() || gcc.is_some();
     let recommended = python
         .as_ref()
-        .map(|item| env_check::is_recommended(item))
+        .map(env_check::is_recommended)
         .unwrap_or(false);
 
     let check = paths::base().and_then(|base| selfcheck::load(&base));
@@ -272,7 +273,10 @@ mod tests {
         let gccs = scangcc::scan();
         assert!(gccs.iter().all(|item| item.path.is_file()));
 
-        assert_eq!(msvcs.len(), 1);
-        assert!(!gccs.is_empty());
+        // 具体数量取决于本机装了什么工具链；CI 上跳过，避免因为“没装 gcc”误报
+        if std::env::var_os("CI").is_none() {
+            assert_eq!(msvcs.len(), 1);
+            assert!(!gccs.is_empty());
+        }
     }
 }

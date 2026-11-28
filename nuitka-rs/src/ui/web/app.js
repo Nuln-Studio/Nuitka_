@@ -35,8 +35,11 @@
     pythonSetting: '',
     compilerSetting: '',
     autoSave: true,
+    presetsEnabled: true,
     settingsPath: '',
-    formPath: ''
+    formPath: '',
+    presets: [],
+    presetsDir: ''
   };
   let pythonChoices = [];
 
@@ -1021,12 +1024,177 @@
     update();
   }
 
+  /* ---------------- 预设 ---------------- */
+
+  function selectedPreset() {
+    const select = $('presetSelect');
+    return state.presets.find(function (preset) {
+      return preset.name === select.value;
+    }) || null;
+  }
+
+  function paintPresetHint() {
+    const preset = selectedPreset();
+    if (!preset) {
+      $('presetHint').textContent = '';
+      return;
+    }
+    const parts = [];
+    if (preset.description) parts.push(preset.description);
+    if (!preset.valid) parts.push('读不了：' + preset.error);
+    if (state.presetsDir) parts.push('文件 ' + preset.file + '，可直接编辑');
+    $('presetHint').textContent = parts.join(' · ');
+  }
+
+  function paintPresetVisibility() {
+    const group = $('presetGroup');
+    if (group) group.classList.toggle('hidden', !state.presetsEnabled);
+    if ($('settingsPresetsDir')) {
+      $('settingsPresetsDir').textContent = state.presetsDir
+        ? '预设目录  ' + state.presetsDir
+        : '';
+    }
+  }
+
+  function paintPresets() {
+    const select = $('presetSelect');
+    const previous = select.value;
+    select.textContent = '';
+    if (!state.presets.length) {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = '还没有预设';
+      select.appendChild(option);
+      $('presetApply').disabled = true;
+      $('presetReset').disabled = true;
+      $('presetHint').textContent = '预设会在程序目录下自动生成。';
+      paintPresetVisibility();
+      return;
+    }
+    state.presets.forEach(function (preset) {
+      const option = document.createElement('option');
+      option.value = preset.name;
+      const label = preset.title || preset.name;
+      option.textContent = preset.valid ? label : label + '（无效）';
+      select.appendChild(option);
+    });
+    const keep = state.presets.some(function (preset) { return preset.name === previous; });
+    select.value = keep ? previous : state.presets[0].name;
+    $('presetApply').disabled = false;
+    $('presetReset').disabled = false;
+    paintPresetHint();
+    paintPresetVisibility();
+  }
+
+  async function loadPresets() {
+    if (!bridge) return;
+    try {
+      state.presetsDir = await bridge.invoke('presets_dir');
+      const list = await bridge.invoke('presets_list');
+      state.presets = Array.isArray(list) ? list : [];
+    } catch (error) {
+      state.presets = [];
+    }
+    paintPresets();
+  }
+
+  // 预设是「参数模板」：里面留空的项不覆盖当前项目（脚本、输出目录、名字、图标）
+  async function applyPreset() {
+    const preset = selectedPreset();
+    if (!preset || !bridge) return;
+    if (!preset.valid) {
+      showModal('这个预设读不了', preset.error, 'warn');
+      return;
+    }
+    const keep = {
+      script: state.script,
+      outDir: state.outDir,
+      name: state.name,
+      icon: state.icon
+    };
+    try {
+      const imported = await bridge.invoke('preset_load', { name: preset.name });
+      applyForm(imported.form);
+      if (!imported.form.script) state.script = keep.script;
+      if (!imported.form.out_dir) state.outDir = keep.outDir;
+      if (!imported.form.name) state.name = keep.name;
+      if (!imported.form.icon) state.icon = keep.icon;
+      if (imported.python) state.pythonSetting = imported.python;
+      if (imported.compiler) state.compilerSetting = imported.compiler;
+      $('appName').value = state.name;
+      update();
+      await persistSettings();
+      await loadEnv();
+      paintSettings();
+
+      const missing = imported.missing || [];
+      if (missing.length) {
+        showModal(
+          '预设部分失效',
+          '这些路径在这台机器上找不到：' + missing.join('、') + '。其余参数已应用。',
+          'warn'
+        );
+      } else {
+        $('presetHint').textContent = '已套用「' + (preset.title || preset.name) + '」';
+      }
+    } catch (error) {
+      showModal('套用预设失败', String(error && error.message ? error.message : error), 'warn');
+    }
+  }
+
+  async function resetPreset() {
+    const preset = selectedPreset();
+    if (!preset || !bridge) return;
+    const ok = await confirmPrompt(
+      '重置预设',
+      '把「' + (preset.title || preset.name) + '」恢复成内置版本？你对这个文件的修改会丢失。',
+      '重置',
+      '取消'
+    );
+    if (!ok) return;
+    try {
+      await bridge.invoke('presets_reset', { name: preset.name });
+      await loadPresets();
+      $('presetHint').textContent = '已重置「' + (preset.title || preset.name) + '」';
+    } catch (error) {
+      showModal('重置失败', String(error && error.message ? error.message : error), 'warn');
+    }
+  }
+
+  async function openPresetDir() {
+    if (!bridge) return;
+    try {
+      const dir = state.presetsDir || await bridge.invoke('presets_dir');
+      await bridge.invoke('open_path', { path: dir });
+    } catch (error) {
+      showModal('打不开预设目录', String(error && error.message ? error.message : error), 'warn');
+    }
+  }
+
+  async function importPreset() {
+    if (!bridge) return;
+    try {
+      const file = await bridge.invoke('import_preset');
+      if (!file) return;
+      await loadPresets();
+      const imported = state.presets.find(function (preset) {
+        return preset.file === file;
+      });
+      if (imported) $('presetSelect').value = imported.name;
+      paintPresetHint();
+      $('settingsStatus').textContent = '已导入预设：' + file;
+    } catch (error) {
+      showModal('导入预设失败', String(error && error.message ? error.message : error), 'warn');
+    }
+  }
+
   async function loadConfig() {
     if (!bridge) return;
     try {
       const config = await bridge.invoke('read_config');
       const settings = config.settings || {};
       state.autoSave = settings.auto_save_last !== false;
+      state.presetsEnabled = settings.presets !== false;
       state.pythonSetting = settings.python || '';
       state.compilerSetting = settings.compiler || '';
       state.settingsPath = config.settings_path || '';
@@ -1045,6 +1213,7 @@
       await bridge.invoke('write_settings', {
         payload: {
           auto_save_last: state.autoSave,
+          presets: state.presetsEnabled,
           python: state.pythonSetting || '',
           compiler: state.compilerSetting || ''
         }
@@ -1076,6 +1245,8 @@
       ? '当前生效  ' + compilerLabel(state.compiler)
       : (state.compilerSetting ? '这个路径下没有可用工具链' : '当前没有找到可用的编译器');
     $('optAutoSave').checked = state.autoSave;
+    $('optPresets').checked = state.presetsEnabled;
+    paintPresetVisibility();
     // 行为开关现在住在设置页：每次进来都按 state 重画一遍，免得显示和实际用的不一致
     $('optProgress').checked = state.progress;
     $('optDownload').checked = state.download;
@@ -1326,6 +1497,16 @@
     state.degrade = event.target.checked;
     saveSwitches();
   });
+
+  $('optPresets').addEventListener('change', function (event) {
+    state.presetsEnabled = event.target.checked;
+    persistSettings();
+    paintPresetVisibility();
+    if (state.presetsEnabled) loadPresets();
+  });
+
+  $('settingsPresetOpen').addEventListener('click', openPresetDir);
+  $('settingsPresetImport').addEventListener('click', importPreset);
 
   /* 开关是行为偏好：在设置页里一改就落盘，别等到下次打包才记住。
      但用户关掉「自动记住上一次项目配置」时就不写盘——那等于他连路径也不想被记住。 */
@@ -1674,6 +1855,11 @@
     button.disabled = false;
   });
 
+  $('presetSelect').addEventListener('change', paintPresetHint);
+  $('presetApply').addEventListener('click', applyPreset);
+  $('presetReset').addEventListener('click', resetPreset);
+  $('presetOpen').addEventListener('click', openPresetDir);
+
   /* ---------------- 窗口按钮 ---------------- */
 
   function paintMaximize(maximized) {
@@ -1712,6 +1898,7 @@
       showPage('config');
       update();
       await loadConfig();
+      loadPresets();
       loadEnv();
       return;
     }
@@ -1778,6 +1965,7 @@
   }
 
   window.addEventListener('DOMContentLoaded', function () {
+    loadPresets();
     loadPythonChoices();
     refreshStatus();
   });

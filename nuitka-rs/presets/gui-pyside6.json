@@ -1,0 +1,23 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "图形界面（PySide6）：单文件、隐藏控制台，自动启用 pyside6 插件",
+  "name": "PySide6 图形界面",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "onefile",
+    "console": "disable",
+    "progress": true,
+    "download": true,
+    "smoke": true,
+    "python_hint": true,
+    "degrade": true,
+    "extra": "--enable-plugin=pyside6"
+  },
+  "python": "",
+  "compiler": ""
+}

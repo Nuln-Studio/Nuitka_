@@ -271,6 +271,26 @@
 
             </section>
 
+            <section class="group hidden" id="presetGroup">
+              <header class="group-head">
+                <h3>预设</h3>
+                <span class="group-rule"></span>
+              </header>
+
+              <div class="field">
+                <span class="label">打包类型</span>
+                <div class="control">
+                  <div class="control-row">
+                    <select class="select" id="presetSelect"></select>
+                    <button class="btn secondary small" id="presetApply">套用</button>
+                    <button class="btn secondary small" id="presetReset">重置</button>
+                    <button class="btn secondary small" id="presetOpen">打开目录</button>
+                  </div>
+                  <p class="preset-hint" id="presetHint"></p>
+                </div>
+              </div>
+            </section>
+
             <div class="target">
               <span class="target-key">产物</span>
               <p class="target-path" id="targetHint"></p>
@@ -448,6 +468,14 @@
                   </span>
                   <span class="switch"><input type="checkbox" id="optAutoSave" checked><i class="knob"></i></span>
                 </label>
+
+                <label class="switch-row">
+                  <span class="switch-text">
+                    <strong>启用预设</strong>
+                    <small>项目配置页底部显示打包预设；预设是程序目录下 presets 文件夹里的 JSON</small>
+                  </span>
+                  <span class="switch"><input type="checkbox" id="optPresets" checked><i class="knob"></i></span>
+                </label>
               </div>
             </section>
 
@@ -462,6 +490,17 @@
                 <div class="control">
                   <p class="path" id="settingsFiles"></p>
                   <p class="path" id="settingsFormPath"></p>
+                </div>
+              </div>
+
+              <div class="field">
+                <span class="label">预设 JSON</span>
+                <div class="control">
+                  <div class="control-row">
+                    <button class="btn secondary small" id="settingsPresetOpen">修改预设</button>
+                    <button class="btn secondary small" id="settingsPresetImport">导入预设</button>
+                  </div>
+                  <p class="path" id="settingsPresetsDir"></p>
                 </div>
               </div>
             </section>

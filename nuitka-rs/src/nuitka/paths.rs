@@ -27,12 +27,11 @@ fn write_config(value: &serde_json::Value) -> Result<(), String> {
 
 /// 用户选择的安装根目录；没选过就用默认私有目录。
 pub(crate) fn base() -> Option<PathBuf> {
-    if let Some(value) = read_config() {
-        if let Some(dir) = value.get("install_dir").and_then(|item| item.as_str()) {
-            if !dir.trim().is_empty() {
-                return Some(PathBuf::from(dir));
-            }
-        }
+    if let Some(value) = read_config()
+        && let Some(dir) = value.get("install_dir").and_then(|item| item.as_str())
+        && !dir.trim().is_empty()
+    {
+        return Some(PathBuf::from(dir));
     }
     private_root()
 }

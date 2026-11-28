@@ -1,0 +1,23 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "Pygame 游戏：单文件、隐藏控制台；图片/音效等资源请用额外参数加 --include-data-dir",
+  "name": "Pygame 游戏",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "onefile",
+    "console": "disable",
+    "progress": true,
+    "download": true,
+    "smoke": true,
+    "python_hint": true,
+    "degrade": true,
+    "extra": ""
+  },
+  "python": "",
+  "compiler": ""
+}

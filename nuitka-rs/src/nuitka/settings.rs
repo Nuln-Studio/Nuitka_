@@ -33,6 +33,9 @@ pub(crate) struct Settings {
     /// 关闭打包时自动记住上次的项目配置
     #[serde(default = "yes")]
     pub auto_save_last: bool,
+    /// 项目配置页是否显示预设；关掉只是不显示，文件仍留在程序目录
+    #[serde(default = "yes")]
+    pub presets: bool,
     /// 指定解释器的绝对路径；空表示按规则自动挑
     #[serde(default, alias = "python_version")]
     pub python: String,
@@ -45,6 +48,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             auto_save_last: true,
+            presets: true,
             python: String::new(),
             compiler: String::new(),
         }
@@ -224,10 +228,15 @@ pub(crate) fn export_to(
     write_json(path, &bundle)
 }
 
+/// Windows 记事本 / PowerShell 5 写出的 UTF-8 常带 BOM，serde 不认，导入前先摘掉。
+pub(crate) fn trim_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 pub(crate) fn import_from(path: &Path) -> Result<Imported, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("读不了这个文件：{error}"))?;
-    let bundle: Bundle = serde_json::from_str(&text)
+    let bundle: Bundle = serde_json::from_str(trim_bom(&text))
         .map_err(|error| format!("不是合法的配置 JSON：{error}"))?;
     if !bundle.tool.trim().is_empty() && bundle.tool.trim() != TOOL {
         return Err(format!(
@@ -269,7 +278,7 @@ pub(crate) fn import_from(path: &Path) -> Result<Imported, String> {
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+    serde_json::from_str(trim_bom(&text)).ok()
 }
 
 /// 先写临时文件再改名：写到一半断电也不会把原配置写坏。
@@ -334,10 +343,12 @@ mod tests {
     fn round_trips_form_through_disk() {
         let dir = temp_dir("form");
         let path = dir.join("last-form.json");
-        let mut form = Form::default();
-        form.script = "C:\\demo\\main.py".to_string();
-        form.out_dir = "C:\\demo\\out".to_string();
-        form.mode = "standalone".to_string();
+        let mut form = Form {
+            script: "C:\\demo\\main.py".to_string(),
+            out_dir: "C:\\demo\\out".to_string(),
+            mode: "standalone".to_string(),
+            ..Form::default()
+        };
         write_json(&path, &form).expect("写表单");
         let read: Form = read_json(&path).expect("读表单");
         assert_eq!(read.script, form.script);
@@ -354,9 +365,11 @@ mod tests {
     fn export_then_import_reports_missing_paths() {
         let dir = temp_dir("bundle");
         let path = dir.join("config.json");
-        let mut form = Form::default();
-        form.script = "C:\\nowhere\\missing.py".to_string();
-        form.out_dir = "C:\\nowhere\\out".to_string();
+        let form = Form {
+            script: "C:\\nowhere\\missing.py".to_string(),
+            out_dir: "C:\\nowhere\\out".to_string(),
+            ..Form::default()
+        };
         export_to(&path, &form, "C:\\py\\python.exe", "C:\\VS\\2022").expect("导出");
         let imported = import_from(&path).expect("导入");
         assert_eq!(imported.python, "C:\\py\\python.exe");
@@ -370,6 +383,20 @@ mod tests {
                 "输出目录".to_string()
             ]
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn config_with_utf8_bom_still_imports() {
+        let dir = temp_dir("bom");
+        let path = dir.join("config.json");
+        std::fs::write(
+            &path,
+            "\u{feff}{\"tool\":\"Nuitka++\",\"version\":1,\"form\":{\"script\":\"app.py\"}}",
+        )
+        .expect("写 BOM 配置");
+        let imported = import_from(&path).expect("BOM 不该拦导入");
+        assert_eq!(imported.form.script, "app.py");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

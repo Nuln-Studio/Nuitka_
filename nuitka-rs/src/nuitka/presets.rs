@@ -1,0 +1,395 @@
+//! 打包预设：内置几套参数，以 JSON 落在 exe 同目录的 `presets/` 下。
+//!
+//! 预设就是一份普通的导出配置（和图形界面「导出配置」同格式），所以套用预设
+//! 走的就是导入链路；用户可以直接编辑这些 JSON，改坏了再「重置」回内置版本。
+
+use std::path::{Path, PathBuf};
+
+use super::settings::{self, Bundle};
+
+pub(crate) const BUILTINS: &[(&str, &str)] = &[
+    (
+        "console-tool.json",
+        include_str!("../../presets/console-tool.json"),
+    ),
+    (
+        "gui-pyside6.json",
+        include_str!("../../presets/gui-pyside6.json"),
+    ),
+    (
+        "gui-pyqt6.json",
+        include_str!("../../presets/gui-pyqt6.json"),
+    ),
+    (
+        "gui-tkinter.json",
+        include_str!("../../presets/gui-tkinter.json"),
+    ),
+    (
+        "pygame-game.json",
+        include_str!("../../presets/pygame-game.json"),
+    ),
+    (
+        "debug-standalone.json",
+        include_str!("../../presets/debug-standalone.json"),
+    ),
+];
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub(crate) struct Preset {
+    /// 文件名去掉 .json，命令行 `--preset` 也认它
+    pub name: String,
+    /// 给人看的中文名（JSON 里的 name 字段），没有就退回文件名
+    pub title: String,
+    pub file: String,
+    pub path: String,
+    pub description: String,
+    /// 能否被当成配置读出来
+    pub valid: bool,
+    pub error: String,
+}
+
+fn dir_in(root: &Path) -> PathBuf {
+    root.join("presets")
+}
+
+pub(crate) fn dir() -> Option<PathBuf> {
+    settings::program_dir().map(|root| dir_in(&root))
+}
+
+pub(crate) fn dir_string() -> String {
+    dir()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default()
+}
+
+/// 先写临时文件再改名，和 settings 的写入方式一致。
+fn write_file(path: &Path, body: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| format!("创建预设目录失败：{error}"))?;
+    }
+    let temp = path.with_extension("json.tmp");
+    std::fs::write(&temp, body).map_err(|error| format!("写入预设失败：{error}"))?;
+    if path.exists() {
+        std::fs::remove_file(path).map_err(|error| format!("替换旧预设失败：{error}"))?;
+    }
+    std::fs::rename(&temp, path).map_err(|error| format!("保存预设失败：{error}"))
+}
+
+/// 只补齐缺的文件，不覆盖用户改过的预设。
+pub(crate) fn seed_in(root: &Path) -> Result<usize, String> {
+    let dir = dir_in(root);
+    std::fs::create_dir_all(&dir).map_err(|error| format!("创建预设目录失败：{error}"))?;
+    let mut written = 0;
+    for (file, body) in BUILTINS {
+        let path = dir.join(file);
+        if !path.exists() {
+            write_file(&path, body)?;
+            written += 1;
+        }
+    }
+    Ok(written)
+}
+
+pub(crate) fn seed() -> Result<usize, String> {
+    let root = settings::program_dir().ok_or_else(|| "定位不到程序目录".to_string())?;
+    seed_in(&root)
+}
+
+fn name_of(file: &str) -> String {
+    file.strip_suffix(".json").unwrap_or(file).to_string()
+}
+
+pub(crate) fn list_in(root: &Path) -> Vec<Preset> {
+    let dir = dir_in(root);
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let is_json = path
+            .extension()
+            .map(|ext| ext.eq_ignore_ascii_case("json"))
+            .unwrap_or(false);
+        if !is_json {
+            continue;
+        }
+        let file = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let name = name_of(&file);
+        let mut preset = Preset {
+            title: name.clone(),
+            name,
+            file,
+            path: path.display().to_string(),
+            description: String::new(),
+            valid: false,
+            error: String::new(),
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                let text = settings::trim_bom(&text);
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(text) {
+                    let title = value
+                        .get("name")
+                        .and_then(|item| item.as_str())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                    if !title.is_empty() {
+                        preset.title = title;
+                    }
+                    preset.description = value
+                        .get("description")
+                        .and_then(|item| item.as_str())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                }
+                match serde_json::from_str::<Bundle>(text) {
+                    Ok(_) => preset.valid = true,
+                    Err(error) => preset.error = format!("不是合法的配置 JSON：{error}"),
+                }
+            }
+            Err(error) => preset.error = format!("读不了：{error}"),
+        }
+        out.push(preset);
+    }
+    out.sort_by(|left, right| left.name.cmp(&right.name));
+    out
+}
+
+pub(crate) fn list() -> Vec<Preset> {
+    settings::program_dir()
+        .map(|root| list_in(&root))
+        .unwrap_or_default()
+}
+
+pub(crate) fn resolve_in(root: &Path, raw: &str) -> Result<PathBuf, String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err("预设名不能为空".to_string());
+    }
+    if Path::new(name).is_file() {
+        return Ok(PathBuf::from(name));
+    }
+    if name.contains('/') || name.contains('\\') {
+        return Err(format!("预设名不能带路径：{raw}"));
+    }
+    let file = if name.to_ascii_lowercase().ends_with(".json") {
+        name.to_string()
+    } else {
+        format!("{name}.json")
+    };
+    let path = dir_in(root).join(file);
+    if path.is_file() {
+        return Ok(path);
+    }
+    let presets = list_in(root);
+    if let Some(item) = presets.iter().find(|item| item.title == name) {
+        return Ok(PathBuf::from(&item.path));
+    }
+    let available: Vec<String> = presets.iter().map(|item| item.title.clone()).collect();
+    Err(format!(
+        "没有这个预设：{raw}。可用：{}",
+        if available.is_empty() {
+            "（还没有，先运行一次程序生成内置预设）".to_string()
+        } else {
+            available.join("、")
+        }
+    ))
+}
+
+pub(crate) fn resolve(name: &str) -> Result<PathBuf, String> {
+    let root = settings::program_dir().ok_or_else(|| "定位不到程序目录".to_string())?;
+    resolve_in(&root, name)
+}
+
+pub(crate) fn load(name: &str) -> Result<settings::Imported, String> {
+    let path = resolve(name)?;
+    settings::import_from(&path)
+}
+
+pub(crate) fn reset(name: &str) -> Result<PathBuf, String> {
+    let root = settings::program_dir().ok_or_else(|| "定位不到程序目录".to_string())?;
+    reset_in(&root, name)
+}
+
+pub(crate) fn reset_in(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let wanted = if name.to_ascii_lowercase().ends_with(".json") {
+        name.to_string()
+    } else {
+        format!("{name}.json")
+    };
+    let (file, body) = BUILTINS
+        .iter()
+        .find(|(file, _)| *file == wanted)
+        .ok_or_else(|| format!("不是内置预设：{name}"))?;
+    let path = dir_in(root).join(file);
+    write_file(&path, body)?;
+    Ok(path)
+}
+
+/// 把一份外部 JSON 复制进预设目录（界面的「导入预设」）。
+/// 先按配置格式读一遍，避免把坏文件塞进去让列表变灰。
+pub(crate) fn import_file(root: &Path, source: &Path) -> Result<String, String> {
+    settings::import_from(source).map_err(|error| format!("这个 JSON 不能当预设：{error}"))?;
+    let dir = dir_in(root);
+    std::fs::create_dir_all(&dir).map_err(|error| format!("创建预设目录失败：{error}"))?;
+    let file = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .ok_or_else(|| format!("源文件没有文件名：{}", source.display()))?;
+    let dest = dir.join(&file);
+    if dest.exists() {
+        return Err(format!("预设目录里已经有同名文件：{file}"));
+    }
+    std::fs::copy(source, &dest).map_err(|error| format!("复制预设失败：{error}"))?;
+    Ok(file)
+}
+
+pub(crate) fn import_file_from(source: &Path) -> Result<String, String> {
+    let root = settings::program_dir().ok_or_else(|| "定位不到程序目录".to_string())?;
+    import_file(&root, source)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("nuitka-presets-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("建临时目录");
+        root
+    }
+
+    #[test]
+    fn every_builtin_is_a_valid_bundle_with_a_description() {
+        for (file, body) in BUILTINS {
+            let value: serde_json::Value = serde_json::from_str(body).expect("内置预设是合法 JSON");
+            assert!(
+                value
+                    .get("description")
+                    .and_then(|item| item.as_str())
+                    .is_some_and(|text| !text.trim().is_empty()),
+                "{file} 缺少 description"
+            );
+            assert!(
+                value
+                    .get("name")
+                    .and_then(|item| item.as_str())
+                    .is_some_and(|text| !text.trim().is_empty()),
+                "{file} 缺少中文名 name"
+            );
+            let bundle: Bundle = serde_json::from_str(body).expect("内置预设是合法配置");
+            assert_eq!(bundle.tool, "Nuitka++", "{file} tool 不对");
+            assert!(bundle.form.script.is_empty(), "{file} 不该带脚本路径");
+            assert!(bundle.python.is_empty(), "{file} 不该带 Python 路径");
+        }
+    }
+
+    #[test]
+    fn seeding_writes_only_missing_files() {
+        let root = temp_root("seed");
+        assert_eq!(seed_in(&root).expect("首次写入"), BUILTINS.len());
+        let dir = dir_in(&root);
+        let edited = dir.join("console-tool.json");
+        std::fs::write(&edited, "用户改动").expect("写文件");
+        assert_eq!(seed_in(&root).expect("再次写入"), 0);
+        assert_eq!(std::fs::read_to_string(&edited).expect("读文件"), "用户改动");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn list_reports_broken_files_without_hiding_the_rest() {
+        let root = temp_root("list");
+        seed_in(&root).expect("写入内置预设");
+        let dir = dir_in(&root);
+        std::fs::write(dir.join("broken.json"), "{ not json").expect("写坏文件");
+        let presets = list_in(&root);
+        assert_eq!(presets.len(), BUILTINS.len() + 1);
+        let broken = presets
+            .iter()
+            .find(|item| item.name == "broken")
+            .expect("坏预设也在列表里");
+        assert!(!broken.valid);
+        assert!(!broken.error.is_empty());
+        assert!(presets.iter().any(|item| item.name == "console-tool" && item.valid));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn reset_restores_the_builtin_copy() {
+        let root = temp_root("reset");
+        seed_in(&root).expect("写入内置预设");
+        let path = dir_in(&root).join("console-tool.json");
+        std::fs::write(&path, "改坏了").expect("写坏");
+        reset_in(&root, "console-tool").expect("重置");
+        let text = std::fs::read_to_string(&path).expect("读文件");
+        assert!(text.contains("控制台程序"));
+        assert!(reset_in(&root, "custom")
+            .expect_err("非内置")
+            .contains("不是内置预设"));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn preset_with_utf8_bom_is_still_valid() {
+        let root = temp_root("bom");
+        let dir = dir_in(&root);
+        std::fs::create_dir_all(&dir).expect("建目录");
+        std::fs::write(
+            dir.join("bom.json"),
+            "\u{feff}{\"tool\":\"Nuitka++\",\"form\":{\"script\":\"\"}}",
+        )
+        .expect("写 BOM 预设");
+        let presets = list_in(&root);
+        let item = presets.iter().find(|item| item.name == "bom").expect("在列表里");
+        assert!(item.valid, "{}", item.error);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn preset_names_resolve_without_paths() {
+        let root = temp_root("resolve");
+        seed_in(&root).expect("写入内置预设");
+        let found = resolve_in(&root, "console-tool").expect("找到");
+        assert_eq!(found.file_name().unwrap(), "console-tool.json");
+        assert!(resolve_in(&root, "console-tool.json").is_ok());
+        // 中文名和文件名都能用
+        assert!(resolve_in(&root, "控制台程序").is_ok());
+        let missing = resolve_in(&root, "nope").expect_err("报错");
+        assert!(missing.contains("没有这个预设"));
+        assert!(missing.contains("控制台程序"));
+        assert!(resolve_in(&root, "..\\console-tool").is_err());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn import_copies_a_valid_config_into_the_directory() {
+        let root = temp_root("import");
+        let dir = dir_in(&root);
+        std::fs::create_dir_all(&dir).expect("建目录");
+        let source = root.join("外部配置.json");
+        std::fs::write(
+            &source,
+            "{\"tool\":\"Nuitka++\",\"version\":1,\"form\":{\"mode\":\"standalone\"}}",
+        )
+        .expect("写配置");
+        let file = import_file(&root, &source).expect("导入");
+        assert_eq!(file, "外部配置.json");
+        assert!(dir.join(&file).is_file());
+        let again = import_file(&root, &source).expect_err("重名要拦");
+        assert!(again.contains("同名"), "{again}");
+        let broken = root.join("broken.json");
+        std::fs::write(&broken, "{").expect("写坏配置");
+        assert!(import_file(&root, &broken).is_err());
+        std::fs::remove_dir_all(&root).ok();
+    }
+}

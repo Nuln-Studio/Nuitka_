@@ -1,0 +1,23 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "控制台程序：单文件、保留控制台窗口，适合命令行工具",
+  "name": "控制台程序",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "onefile",
+    "console": "force",
+    "progress": true,
+    "download": true,
+    "smoke": true,
+    "python_hint": true,
+    "degrade": true,
+    "extra": ""
+  },
+  "python": "",
+  "compiler": ""
+}

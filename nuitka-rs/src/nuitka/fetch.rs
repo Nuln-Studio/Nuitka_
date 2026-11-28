@@ -446,14 +446,11 @@ where
     *offset += bytes.len() as u64;
     pending.push_str(&String::from_utf8_lossy(&bytes));
 
-    loop {
-        let Some(index) = pending
-            .char_indices()
-            .find(|(_, ch)| *ch == '\n' || *ch == '\r')
-            .map(|(index, _)| index)
-        else {
-            break;
-        };
+    while let Some(index) = pending
+        .char_indices()
+        .find(|(_, ch)| *ch == '\n' || *ch == '\r')
+        .map(|(index, _)| index)
+    {
         let line = pending[..index].trim_end().to_string();
         pending.drain(..=index);
         if !line.trim().is_empty() {

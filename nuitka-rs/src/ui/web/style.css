@@ -971,6 +971,34 @@ input { font: inherit; }
 
 .control .input { width: 100%; }
 
+/* 预设下拉：和输入框同高，吃掉剩余宽度，别被三个按钮挤爆 */
+.control .select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  outline: none;
+  cursor: pointer;
+}
+
+.control .select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.preset-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+
 /* 输入框和右边的「浏览」按钮并排：输入框吃掉剩余宽度，不能被按钮挤爆 */
 .control .input.grow-input {
   flex: 1;

@@ -1,0 +1,23 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "桌面小工具（Tkinter）：单文件、隐藏控制台，自动启用 tk-inter 插件",
+  "name": "Tkinter 桌面工具",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "onefile",
+    "console": "disable",
+    "progress": true,
+    "download": true,
+    "smoke": true,
+    "python_hint": true,
+    "degrade": true,
+    "extra": "--enable-plugin=tk-inter"
+  },
+  "python": "",
+  "compiler": ""
+}

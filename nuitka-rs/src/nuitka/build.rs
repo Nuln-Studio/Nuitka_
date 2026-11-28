@@ -199,8 +199,16 @@ fn arguments_for(request: &Request, free_mb: Option<u64>) -> Vec<String> {
     } else if request.compiler == "gcc" {
         args.push("--mingw64".to_string());
     }
-    if let Some(dir) = clean(&request.out_dir) {
-        args.push(format!("--output-dir={dir}"));
+    // 输出目录不填时按入口脚本所在目录，和 run() 里的 target 计算保持一致。
+    // 不显式传给 Nuitka 的话它会写到当前工作目录，产物就「找不到」了。
+    let out_dir = clean(&request.out_dir).map(PathBuf::from).or_else(|| {
+        Path::new(&request.script)
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+    });
+    if let Some(dir) = out_dir {
+        args.push(format!("--output-dir={}", dir.display()));
     }
     if let Some(name) = clean(&request.name) {
         args.push(format!("--output-filename={name}"));
@@ -616,8 +624,11 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         Some(dir) => PathBuf::from(dir),
         None => script
             .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
             .map(Path::to_path_buf)
-            .ok_or_else(|| "无法确定输出目录".to_string())?,
+            .unwrap_or_else(|| {
+                std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+            }),
     };
     std::fs::create_dir_all(&out_dir).map_err(|error| format!("创建输出目录失败：{error}"))?;
 
@@ -1162,6 +1173,26 @@ ModuleNotFoundError: No module named 'yaml.safe_load'\n";
         assert!(args.contains(&"--output-filename=demo".to_string()));
         assert!(args.contains(&"--follow-imports".to_string()));
         assert_eq!(args.last().unwrap(), r"D:\work\main.py");
+    }
+
+    #[test]
+    fn empty_out_dir_falls_back_to_script_parent() {
+        let mut request = sample();
+        request.out_dir = String::new();
+        let args = arguments(&request);
+        assert!(
+            args.contains(&"--output-dir=D:\\work".to_string()),
+            "{args:?}"
+        );
+    }
+
+    #[test]
+    fn bare_script_without_out_dir_adds_no_flag() {
+        let mut request = sample();
+        request.script = "app.py".to_string();
+        request.out_dir = String::new();
+        let args = arguments(&request);
+        assert!(!args.iter().any(|item| item.starts_with("--output-dir")));
     }
 
     #[test]

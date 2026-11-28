@@ -1,0 +1,23 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "调试构建：单目录、保留控制台、不试运行，编译更快也方便看报错",
+  "name": "调试构建",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "standalone",
+    "console": "force",
+    "progress": true,
+    "download": true,
+    "smoke": false,
+    "python_hint": true,
+    "degrade": true,
+    "extra": ""
+  },
+  "python": "",
+  "compiler": ""
+}

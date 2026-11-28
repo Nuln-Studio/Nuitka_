@@ -57,6 +57,38 @@ fn write_form(form: Form) -> Result<(), String> {
     config::save_form(&form)
 }
 
+#[tauri::command]
+fn presets_list() -> Vec<nuitka::presets::Preset> {
+    nuitka::presets::list()
+}
+
+#[tauri::command]
+fn presets_dir() -> String {
+    nuitka::presets::dir_string()
+}
+
+#[tauri::command]
+fn presets_reset(name: String) -> Result<String, String> {
+    nuitka::presets::reset(&name).map(|path| path.display().to_string())
+}
+
+/// 套用预设 = 读一份配置，前端拿到的结构和「导入配置」完全一致。
+#[tauri::command]
+fn preset_load(name: String) -> Result<Imported, String> {
+    nuitka::presets::load(&name)
+}
+
+/// 把外部 JSON 复制进预设目录，供用户把导出的配置直接变成预设。
+#[tauri::command]
+fn import_preset(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let Some(path) =
+        nuitka::dialog::pick_file(hwnd_of(&window), "导入预设", "Nuitka++ 配置", "*.json")
+    else {
+        return Ok(None);
+    };
+    nuitka::presets::import_file_from(std::path::Path::new(&path)).map(Some)
+}
+
 /// 导出配置：带绝对路径、Python 版本和编译器。
 #[tauri::command]
 fn export_config(
@@ -392,12 +424,27 @@ fn install_panic_hook() {
     }));
 }
 
+/// 图形模式不需要控制台。程序是 console 子系统（为了让脚本能等它、拿退出码），
+/// 双击打开时系统会先建一个黑框，这里第一件事就是把它关掉。
+fn detach_console() {
+    #[cfg(windows)]
+    unsafe {
+        let _ = windows::Win32::System::Console::FreeConsole();
+    }
+}
+
 pub fn run() {
+    detach_console();
     install_panic_hook();
 
     if !nuitka::instance::acquire() {
         nuitka::instance::notify_already_running();
         return;
+    }
+
+    // 首次运行把内置预设写到 exe 同目录；只补缺的，不覆盖用户改过的
+    if let Err(error) = nuitka::presets::seed() {
+        nuitka::log::error(&format!("补齐预设失败：{error}"));
     }
 
     tauri::Builder::default()
@@ -418,6 +465,11 @@ pub fn run() {
             read_config,
             write_settings,
             write_form,
+            presets_list,
+            presets_dir,
+            presets_reset,
+            preset_load,
+            import_preset,
             export_config,
             import_config,
             export_diagnostics,
