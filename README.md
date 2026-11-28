@@ -48,6 +48,7 @@
 - **环境自检**：找 Python / Nuitka / MSVC / winlibs gcc，缺什么补什么（下载便携 Python、镜像源装 Nuitka、触发 winlibs 下载或者无人值守安装MSVC）
 - **真编译验证**：准备完会真编一个 hello 程序并运行它，跑通才算「优秀」，只看版本号最多算「待验证」
 - **一键打包**：单文件 exe 或单目录，支持程序图标、控制台窗口开关、附加参数
+- **打包预设**：控制台 / PySide6 / PyQt6 / Tkinter / Pygame / 调试构建各一套，JSON 存在 exe 同目录，可自己改、可重置
 - **只给进度，不刷日志**：打包时是进度环 + 阶段文字，出错弹窗给原因；完整输出在程序目录的 `nuitka-rs.log`
 
 首次启动先做一轮环境检查，够格才放你进去：
@@ -57,6 +58,27 @@
 | 打包中 | 完成 |
 | --- | --- |
 | ![打包中](docs/screenshots/building.png) | ![完成](docs/screenshots/done.png) |
+
+## 命令行（批量打包）
+
+还是这一个 exe：不带参数双击打开界面，带参数就是命令行。把界面上的选项存成一份 JSON
+（`--saveConfig`），之后批量时只换脚本路径（`--useConfig`）。
+
+```powershell
+nuitka-rs.exe --build app.py --onefile --windowed --out dist
+nuitka-rs.exe --preset gui-pyside6 --build app.py --out dist
+nuitka-rs.exe --saveConfig dist\打包配置.json --build app.py --onefile
+Get-ChildItem tools\*.py | ForEach-Object {
+    nuitka-rs.exe --useConfig dist\打包配置.json --build $_.FullName --out dist
+}
+nuitka-rs.exe --check
+```
+
+命令行分支在进入图形界面之前就分流：不初始化 Tauri、不抢单实例锁、不弹对话框。
+参数、配置文件字段、退出码和批量示例见 [docs/CLI.md](docs/CLI.md)。
+
+预设显示在项目配置页最下方，可在设置里关掉；设置页的「预设 JSON」可以打开目录或导入外部配置。
+套用预设时会要求补全公司名、产品名、文件版本和产品版本（版权可空），下方会显示将执行的命令。
 
 ## 环境要求
 
@@ -107,6 +129,7 @@ nuitka-rs/
 | [scanmsvc.md](nuitka-rs/src/nuitka/scanmsvc/scanmsvc.md) | MSVC 探测与版本要求 |
 | [scangcc.md](nuitka-rs/src/nuitka/scangcc/scangcc.md) | gcc / winlibs 探测与 PATH 冲突判定 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 贡献指南：分支命名、提交规范、质量门、代码约定 |
+| [docs/CLI.md](docs/CLI.md) | 命令行参数、配置文件格式、退出码与批量示例 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 行为准则 |
 
 ## 一些实现上的取舍

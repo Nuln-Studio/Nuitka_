@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  quality:
+    name: 构建 / 单测 / clippy
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: nuitka-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: nuitka-rs
+
+      - name: 构建全部二进制
+        run: cargo build --bins
+
+      - name: 单元测试
+        run: cargo test --lib
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+  cli-e2e:
+    name: 命令行端到端
+    needs: quality
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: nuitka-rs
+
+      - name: 构建 release 产物
+        run: cargo build --release --bins
+        working-directory: nuitka-rs
+
+      - name: 用参数驱动 exe，断言输出与退出码
+        shell: pwsh
+        run: ./ci/cli-e2e.ps1 -ExeDir "nuitka-rs\target\release"
+
+      - name: 逐个参数检查
+        shell: pwsh
+        run: ./ci/cli-flags.ps1 -ExeDir "nuitka-rs\target\release"
+
+      - name: 失败时保留日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-e2e-logs
+          path: |
+            nuitka-rs/target/release/*.log
+            nuitka-rs/ci-e2e-*
+          if-no-files-found: ignore

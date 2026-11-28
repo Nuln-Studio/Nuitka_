@@ -45,6 +45,7 @@ No need to memorize flags: pick a script, pick an output directory, hit Start (m
 - **Environment self-check**: detects Python / Nuitka / MSVC / winlibs gcc and fills in whatever is missing (downloads portable Python, installs Nuitka from a mirror, triggers a winlibs download, or performs an unattended MSVC install)
 - **Real compile verification**: after setup, it actually compiles and runs a hello program. Only a successful run counts as "Excellent"; a version check alone is at best "Pending verification"
 - **One-click build**: single-file exe or standalone directory, with support for custom icon, console window toggle, and extra arguments
+- **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
 - **Progress, not log spam**: during the build you get a progress ring plus stage text; errors surface in a dialog with the reason, and full output goes to `nuitka-rs.log` next to the executable
 
 On first launch it runs an environment check and only lets you in if you pass:
@@ -54,6 +55,30 @@ On first launch it runs an environment check and only lets you in if you pass:
 | Building | Done |
 | --- | --- |
 | ![Building](docs/screenshots/building.png) | ![Done](docs/screenshots/done.png) |
+
+## Command line (batch builds)
+
+Still one exe: double-click with no arguments for the window, pass flags for the command line.
+Store the form as a JSON config (`--saveConfig`), then batch runs only swap the script
+(`--useConfig`).
+
+```powershell
+nuitka-rs.exe --build app.py --onefile --windowed --out dist
+nuitka-rs.exe --preset gui-pyside6 --build app.py --out dist
+nuitka-rs.exe --saveConfig dist\build.json --build app.py --onefile
+Get-ChildItem tools\*.py | ForEach-Object {
+    nuitka-rs.exe --useConfig dist\build.json --build $_.FullName --out dist
+}
+nuitka-rs.exe --check
+```
+
+The CLI branch dispatches before any GUI setup: no Tauri init, no single-instance lock, no
+dialogs. Flags, config fields, exit codes and batch examples are in [docs/CLI.Eng.md](docs/CLI.Eng.md).
+
+Presets sit at the bottom of the project page and can be switched off in Settings; the
+"Settings → 预设 JSON" row opens the folder or imports an external config. Applying a preset asks
+for company / product / file version / product version (copyright optional) and shows the command
+that will run.
 
 ## Requirements
 
@@ -103,8 +128,9 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [scannuitka.md](nuitka-rs/src/nuitka/scannuitka/scannuitka.md) | Nuitka discovery and version matrix |
 | [scanmsvc.md](nuitka-rs/src/nuitka/scanmsvc/scanmsvc.md) | MSVC discovery and version requirements |
 | [scangcc.md](nuitka-rs/src/nuitka/scangcc/scangcc.md) | gcc / winlibs discovery and PATH conflict detection |
-| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Contributing guide: branch names, commits, quality gates, code conventions |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Code of conduct |
+| [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md) | Contributing guide: branch names, commits, quality gates, code conventions |
+| [docs/CLI.Eng.md](docs/CLI.Eng.md) | CLI flags, config format, exit codes, batch examples |
+| [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |
 
 ## Design trade-offs
 
@@ -127,8 +153,8 @@ Before you start, these are worth reading:
 
 | Doc | Read it when |
 | --- | --- |
-| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Before your first PR. Branch names, commit conventions, quality gates, code conventions — all of it is in there |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Argue hard about the code, never about the person. The specifics live here |
+| [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md) | Before your first PR. Branch names, commit conventions, quality gates, code conventions — all of it is in there |
+| [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Argue hard about the code, never about the person. The specifics live here |
 | [.github/pull_request_template.md](.github/pull_request_template.md) | Comes up automatically when you open a PR; just tick the boxes |
 | [.github/ISSUE_TEMPLATE/bug_report.yml](.github/ISSUE_TEMPLATE/bug_report.yml) | Bug reports will ask for `nuitka-rs.log` plus your Python and compiler versions |
 
