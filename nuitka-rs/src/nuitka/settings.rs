@@ -107,6 +107,37 @@ pub(crate) struct Form {
     pub degrade: bool,
     #[serde(default)]
     pub extra: String,
+    /// 高级参数：目前只在命令行与配置文件里出现，GUI 表单不展示，但会原样带给打包
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    #[serde(default)]
+    pub include_packages: Vec<String>,
+    #[serde(default)]
+    pub include_modules: Vec<String>,
+    #[serde(default)]
+    pub include_data_dirs: Vec<String>,
+    #[serde(default)]
+    pub include_data_files: Vec<String>,
+    #[serde(default)]
+    pub uac_admin: bool,
+    #[serde(default)]
+    pub uac_uiaccess: bool,
+    #[serde(default)]
+    pub company_name: String,
+    #[serde(default)]
+    pub product_name: String,
+    #[serde(default)]
+    pub file_version: String,
+    #[serde(default)]
+    pub product_version: String,
+    #[serde(default)]
+    pub copyright: String,
+    #[serde(default)]
+    pub jobs: u32,
+    #[serde(default)]
+    pub no_compression: bool,
+    #[serde(default)]
+    pub lto: String,
 }
 
 impl Default for Form {
@@ -124,6 +155,21 @@ impl Default for Form {
             python_hint: true,
             degrade: true,
             extra: String::new(),
+            plugins: Vec::new(),
+            include_packages: Vec::new(),
+            include_modules: Vec::new(),
+            include_data_dirs: Vec::new(),
+            include_data_files: Vec::new(),
+            uac_admin: false,
+            uac_uiaccess: false,
+            company_name: String::new(),
+            product_name: String::new(),
+            file_version: String::new(),
+            product_version: String::new(),
+            copyright: String::new(),
+            jobs: 0,
+            no_compression: false,
+            lto: String::new(),
         }
     }
 }

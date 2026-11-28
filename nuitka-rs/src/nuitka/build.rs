@@ -121,6 +121,42 @@ pub(crate) struct Request {
     pub compiler: String,
     #[serde(default)]
     pub extra: String,
+    /// Nuitka 插件，例如 pyside6 / pyqt6 / tk-inter
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    #[serde(default)]
+    pub include_packages: Vec<String>,
+    #[serde(default)]
+    pub include_modules: Vec<String>,
+    /// "源目录=目标目录"，对应 --include-data-dir
+    #[serde(default)]
+    pub include_data_dirs: Vec<String>,
+    /// "源文件=目标文件"，对应 --include-data-files
+    #[serde(default)]
+    pub include_data_files: Vec<String>,
+    #[serde(default)]
+    pub uac_admin: bool,
+    #[serde(default)]
+    pub uac_uiaccess: bool,
+    #[serde(default)]
+    pub company_name: String,
+    #[serde(default)]
+    pub product_name: String,
+    #[serde(default)]
+    pub file_version: String,
+    #[serde(default)]
+    pub product_version: String,
+    #[serde(default)]
+    pub copyright: String,
+    /// 0 表示按内存自动决定并行数
+    #[serde(default)]
+    pub jobs: u32,
+    /// 单文件模式下强制关闭压缩
+    #[serde(default)]
+    pub no_compression: bool,
+    /// "" 自动 / "yes" / "no"
+    #[serde(default)]
+    pub lto: String,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -167,9 +203,17 @@ fn arguments_for(request: &Request, free_mb: Option<u64>) -> Vec<String> {
     );
     // 压缩阶段按 CPU 核数开线程，内存小的机器会直接把内存吃爆。
     // 用户关掉自动降级时这段整块跳过：压缩照开、并行照默认，崩了就把原始报错丢给他。
-    if request.onefile && request.degrade {
-        let already_off = request.extra.contains("--onefile-no-compression");
-        if compression_unaffordable_for(free_mb) && !already_off {
+    let explicit_jobs = request.jobs > 0;
+    let compression_off = request.no_compression
+        || request.extra.contains("--onefile-no-compression");
+    if request.onefile && request.no_compression && !request.extra.contains("--onefile-no-compression")
+    {
+        args.push("--onefile-no-compression".into());
+    }
+    if explicit_jobs {
+        args.push(format!("--jobs={}", request.jobs));
+    } else if request.onefile && request.degrade {
+        if !compression_off && compression_unaffordable_for(free_mb) {
             // 与其跑到 96% 再摊一句 Allocation error，不如一开始就不压
             args.push("--onefile-no-compression".into());
         } else if let Some(jobs) = free_mb.and_then(|free| jobs_for(free, cores())) {
@@ -215,6 +259,57 @@ fn arguments_for(request: &Request, free_mb: Option<u64>) -> Vec<String> {
     }
     if let Some(icon) = clean(&request.icon) {
         args.push(format!("--windows-icon-from-ico={icon}"));
+    }
+    for plugin in &request.plugins {
+        if let Some(name) = clean(plugin) {
+            args.push(format!("--enable-plugin={name}"));
+        }
+    }
+    for package in &request.include_packages {
+        if let Some(name) = clean(package) {
+            args.push(format!("--include-package={name}"));
+        }
+    }
+    for module in &request.include_modules {
+        if let Some(name) = clean(module) {
+            args.push(format!("--include-module={name}"));
+        }
+    }
+    for pair in &request.include_data_dirs {
+        if let Some(value) = clean(pair) {
+            args.push(format!("--include-data-dir={value}"));
+        }
+    }
+    for pair in &request.include_data_files {
+        if let Some(value) = clean(pair) {
+            args.push(format!("--include-data-files={value}"));
+        }
+    }
+    if request.uac_admin {
+        args.push("--windows-uac-admin".into());
+    }
+    if request.uac_uiaccess {
+        args.push("--windows-uac-uiaccess".into());
+    }
+    if let Some(value) = clean(&request.company_name) {
+        args.push(format!("--company-name={value}"));
+    }
+    if let Some(value) = clean(&request.product_name) {
+        args.push(format!("--product-name={value}"));
+    }
+    if let Some(value) = clean(&request.file_version) {
+        args.push(format!("--file-version={value}"));
+    }
+    if let Some(value) = clean(&request.product_version) {
+        args.push(format!("--product-version={value}"));
+    }
+    if let Some(value) = clean(&request.copyright) {
+        args.push(format!("--copyright={value}"));
+    }
+    match request.lto.as_str() {
+        "yes" => args.push("--lto=yes".into()),
+        "no" => args.push("--lto=no".into()),
+        _ => {}
     }
     args.extend(extra_tokens(&request.extra));
     args.push(request.script.clone());
@@ -987,6 +1082,21 @@ mod tests {
             degrade: true,
             compiler: "msvc:14.50".to_string(),
             extra: "--follow-imports".to_string(),
+            plugins: Vec::new(),
+            include_packages: Vec::new(),
+            include_modules: Vec::new(),
+            include_data_dirs: Vec::new(),
+            include_data_files: Vec::new(),
+            uac_admin: false,
+            uac_uiaccess: false,
+            company_name: String::new(),
+            product_name: String::new(),
+            file_version: String::new(),
+            product_version: String::new(),
+            copyright: String::new(),
+            jobs: 0,
+            no_compression: false,
+            lto: String::new(),
         }
     }
 
@@ -1193,6 +1303,65 @@ ModuleNotFoundError: No module named 'yaml.safe_load'\n";
         request.out_dir = String::new();
         let args = arguments(&request);
         assert!(!args.iter().any(|item| item.starts_with("--output-dir")));
+    }
+
+    #[test]
+    fn advanced_options_map_to_nuitka_flags() {
+        let mut request = sample();
+        request.plugins = vec!["pyside6".into(), "tk-inter".into()];
+        request.include_packages = vec!["mypkg".into()];
+        request.include_modules = vec!["mypkg.extra".into()];
+        request.include_data_dirs = vec!["assets=assets".into()];
+        request.include_data_files = vec!["README.md=docs/README.md".into()];
+        request.uac_admin = true;
+        request.uac_uiaccess = true;
+        request.company_name = "示例公司".into();
+        request.product_name = "示例产品".into();
+        request.file_version = "1.2.3.4".into();
+        request.product_version = "1.2.3.4".into();
+        request.copyright = "© 2026".into();
+        request.jobs = 8;
+        request.no_compression = true;
+        request.lto = "yes".into();
+        let args = arguments(&request);
+        for expected in [
+            "--enable-plugin=pyside6",
+            "--enable-plugin=tk-inter",
+            "--include-package=mypkg",
+            "--include-module=mypkg.extra",
+            "--include-data-dir=assets=assets",
+            "--include-data-files=README.md=docs/README.md",
+            "--windows-uac-admin",
+            "--windows-uac-uiaccess",
+            "--company-name=示例公司",
+            "--product-name=示例产品",
+            "--file-version=1.2.3.4",
+            "--product-version=1.2.3.4",
+            "--copyright=© 2026",
+            "--jobs=8",
+            "--onefile-no-compression",
+            "--lto=yes",
+        ] {
+            assert!(
+                args.contains(&expected.to_string()),
+                "缺少 {expected}：{args:?}"
+            );
+        }
+        // 显式 jobs 之后不该再追加自动并行数
+        assert!(!args.contains(&"--jobs=4".to_string()));
+    }
+
+    #[test]
+    fn blank_advanced_options_add_nothing() {
+        let mut request = sample();
+        request.plugins = vec!["  ".into()];
+        request.company_name = " ".into();
+        request.lto = "auto".into();
+        request.jobs = 0;
+        let args = arguments(&request);
+        assert!(!args.iter().any(|item| item.starts_with("--enable-plugin=")));
+        assert!(!args.iter().any(|item| item.starts_with("--company-name=")));
+        assert!(!args.contains(&"--lto=yes".to_string()));
     }
 
     #[test]
@@ -1443,6 +1612,7 @@ which among other things depends on it.";
             degrade: true,
             compiler: "msvc:14.50".to_string(),
             extra: String::new(),
+            ..sample()
         };
 
         let mut seen = 0usize;
@@ -1499,6 +1669,7 @@ which among other things depends on it.";
             degrade: true,
             compiler: "msvc:14.50".to_string(),
             extra: String::new(),
+            ..sample()
         };
 
         let outcome = run(&request, |line| println!("{line}")).expect("run");

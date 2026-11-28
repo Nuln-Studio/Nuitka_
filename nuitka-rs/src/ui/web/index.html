@@ -289,6 +289,13 @@
                   <p class="preset-hint" id="presetHint"></p>
                 </div>
               </div>
+
+              <div class="field">
+                <span class="label">预设命令</span>
+                <div class="control">
+                  <textarea class="input preset-command" id="presetCommand" rows="2" readonly placeholder="选中预设后显示将执行的命令"></textarea>
+                </div>
+              </div>
             </section>
 
             <div class="target">
@@ -633,6 +640,40 @@
     <div class="modal-actions">
       <button class="btn secondary" id="confirmCancel">取消</button>
       <button class="btn primary" id="confirmOk">开始下载</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-layer hidden" id="presetMetaLayer">
+  <div class="modal preset-meta" role="dialog" aria-modal="true" aria-labelledby="presetMetaTitle">
+    <h3 id="presetMetaTitle">补全文件信息</h3>
+    <p class="modal-note">套用预设前必须填这几项，它们会写进 exe 的文件属性；版权可以留空。</p>
+    <div class="preset-meta-form">
+      <label class="field">
+        <span class="label">公司名 *</span>
+        <input class="input" id="presetCompany" spellcheck="false">
+      </label>
+      <label class="field">
+        <span class="label">产品名 *</span>
+        <input class="input" id="presetProduct" spellcheck="false">
+      </label>
+      <label class="field">
+        <span class="label">文件版本 *</span>
+        <input class="input" id="presetFileVersion" placeholder="1.0.0.0" spellcheck="false">
+      </label>
+      <label class="field">
+        <span class="label">产品版本 *</span>
+        <input class="input" id="presetProductVersion" placeholder="1.0.0.0" spellcheck="false">
+      </label>
+      <label class="field">
+        <span class="label">版权（可留空）</span>
+        <input class="input" id="presetCopyright" spellcheck="false">
+      </label>
+    </div>
+    <p class="preset-meta-error" id="presetMetaError"></p>
+    <div class="modal-actions">
+      <button class="btn secondary" id="presetMetaCancel">取消</button>
+      <button class="btn primary" id="presetMetaOk" disabled>套用</button>
     </div>
   </div>
 </div>

@@ -60,6 +60,23 @@ Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开�
   --no-degrade            不按内存自动降级
   --no-download           Nuitka 不自动下载缺失组件
 
+高级参数（可重复的项可以写多次）：
+  --plugin <名字>         启用 Nuitka 插件（pyside6 / pyqt6 / tk-inter …）
+  --include-package <包>  强制包含某个包
+  --include-module <模块> 强制包含某个模块
+  --include-data-dir <源=目标>    把整个目录打进产物
+  --include-data-file <源=目标>   把单个文件打进产物
+  --uac-admin             启动时请求管理员权限
+  --uac-uiaccess          UI 辅助功能权限
+  --company <名称>        文件属性里的公司名
+  --product <名称>        文件属性里的产品名
+  --file-version <x.y.z.w>      文件版本
+  --product-version <x.y.z.w>   产品版本
+  --copyright <文本>      版权信息
+  --jobs <N>              并行编译线程数（1-128，默认按内存自动）
+  --no-compression        单文件不压缩
+  --lto / --no-lto        链接时优化开关
+
 输出：
   --json                  机器可读结果（stdout 只出 JSON，进度改走 stderr）
   --quiet, -q             不打印进度
@@ -105,6 +122,21 @@ struct Args {
     name: Option<String>,
     icon: Option<String>,
     extra: Option<String>,
+    include_data_dirs: Vec<String>,
+    include_data_files: Vec<String>,
+    include_packages: Vec<String>,
+    include_modules: Vec<String>,
+    plugins: Vec<String>,
+    uac_admin: bool,
+    uac_uiaccess: bool,
+    company: Option<String>,
+    product: Option<String>,
+    file_version: Option<String>,
+    product_version: Option<String>,
+    copyright: Option<String>,
+    jobs: Option<u32>,
+    no_compression: bool,
+    lto: Option<bool>,
     onefile: Option<bool>,
     console: Option<bool>,
     smoke: Option<bool>,
@@ -259,6 +291,73 @@ fn parse(raw: &[OsString]) -> CliResult<Args> {
             }
             "--extra" => {
                 args.extra = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--include-data-dir" => {
+                args.include_data_dirs
+                    .push(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--include-data-file" => {
+                args.include_data_files
+                    .push(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--include-package" => {
+                args.include_packages
+                    .push(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--include-module" => {
+                args.include_modules
+                    .push(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--plugin" => {
+                args.plugins
+                    .push(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--uac-admin" => {
+                reject_inline(&key, &inline)?;
+                args.uac_admin = true;
+            }
+            "--uac-uiaccess" => {
+                reject_inline(&key, &inline)?;
+                args.uac_uiaccess = true;
+            }
+            "--company" => {
+                args.company = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--product" => {
+                args.product = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--file-version" => {
+                args.file_version = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--product-version" => {
+                args.product_version = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--copyright" => {
+                args.copyright = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--jobs" => {
+                let value = next_value(raw, &mut index, inline, &key)?;
+                let jobs: u32 = value.parse().map_err(|_| {
+                    CliError::usage(format!("--jobs 需要 1-128 的整数，收到：{value}"))
+                })?;
+                if !(1..=128).contains(&jobs) {
+                    return Err(CliError::usage(format!(
+                        "--jobs 只接受 1-128，收到：{value}"
+                    )));
+                }
+                args.jobs = Some(jobs);
+            }
+            "--no-compression" => {
+                reject_inline(&key, &inline)?;
+                args.no_compression = true;
+            }
+            "--lto" => {
+                reject_inline(&key, &inline)?;
+                args.lto = Some(true);
+            }
+            "--no-lto" => {
+                reject_inline(&key, &inline)?;
+                args.lto = Some(false);
             }
             "--onefile" => {
                 reject_inline(&key, &inline)?;
@@ -503,6 +602,41 @@ fn resolve(args: &Args) -> CliResult<Effective> {
     if let Some(value) = args.download {
         form.download = value;
     }
+    form.plugins.extend(args.plugins.iter().cloned());
+    form.include_packages
+        .extend(args.include_packages.iter().cloned());
+    form.include_modules
+        .extend(args.include_modules.iter().cloned());
+    form.include_data_dirs
+        .extend(args.include_data_dirs.iter().cloned());
+    form.include_data_files
+        .extend(args.include_data_files.iter().cloned());
+    form.uac_admin = form.uac_admin || args.uac_admin;
+    form.uac_uiaccess = form.uac_uiaccess || args.uac_uiaccess;
+    if let Some(value) = &args.company {
+        form.company_name = value.clone();
+    }
+    if let Some(value) = &args.product {
+        form.product_name = value.clone();
+    }
+    if let Some(value) = &args.file_version {
+        form.file_version = value.clone();
+    }
+    if let Some(value) = &args.product_version {
+        form.product_version = value.clone();
+    }
+    if let Some(value) = &args.copyright {
+        form.copyright = value.clone();
+    }
+    if let Some(jobs) = args.jobs {
+        form.jobs = jobs;
+    }
+    if args.no_compression {
+        form.no_compression = true;
+    }
+    if let Some(lto) = args.lto {
+        form.lto = if lto { "yes" } else { "no" }.to_string();
+    }
 
     // 配置里的编译器路径优先翻译成选择器；否则沿用设置/检测结果，
     // 不显式指定时 Nuitka 在 Windows 上默认挑 MinGW，往往挑错。
@@ -546,6 +680,21 @@ fn request_of(effective: &Effective) -> build::Request {
         degrade: form.degrade,
         compiler: effective.compiler_kind.clone(),
         extra: form.extra.clone(),
+        plugins: form.plugins.clone(),
+        include_packages: form.include_packages.clone(),
+        include_modules: form.include_modules.clone(),
+        include_data_dirs: form.include_data_dirs.clone(),
+        include_data_files: form.include_data_files.clone(),
+        uac_admin: form.uac_admin,
+        uac_uiaccess: form.uac_uiaccess,
+        company_name: form.company_name.clone(),
+        product_name: form.product_name.clone(),
+        file_version: form.file_version.clone(),
+        product_version: form.product_version.clone(),
+        copyright: form.copyright.clone(),
+        jobs: form.jobs,
+        no_compression: form.no_compression,
+        lto: form.lto.clone(),
     }
 }
 
@@ -1083,6 +1232,7 @@ pub fn run(raw: &[OsString]) -> i32 {
     let needs_config = args.use_config.is_some()
         || args.save_config.is_some()
         || args.build.is_some()
+        || args.preset.is_some()
         || args.preview;
     if !needs_config {
         if args.json {
@@ -1176,6 +1326,119 @@ mod tests {
         let args = parse(&args_of(&["--preset", "console-tool", "--listPresets"])).expect("解析");
         assert_eq!(args.preset.as_deref(), Some("console-tool"));
         assert!(args.list_presets);
+    }
+
+    #[test]
+    fn parses_advanced_options() {
+        let args = parse(&args_of(&[
+            "--plugin",
+            "pyside6",
+            "--plugin",
+            "tk-inter",
+            "--include-data-dir",
+            "assets=assets",
+            "--include-data-file",
+            "a.txt=docs/a.txt",
+            "--include-package",
+            "mypkg",
+            "--include-module",
+            "mypkg.extra",
+            "--uac-admin",
+            "--uac-uiaccess",
+            "--company",
+            "示例公司",
+            "--product",
+            "示例产品",
+            "--file-version",
+            "1.2.3.4",
+            "--product-version",
+            "1.2.3.4",
+            "--copyright",
+            "© 2026",
+            "--jobs",
+            "8",
+            "--no-compression",
+            "--lto",
+        ]))
+        .expect("解析");
+        assert_eq!(args.plugins, vec!["pyside6", "tk-inter"]);
+        assert_eq!(args.include_data_dirs, vec!["assets=assets"]);
+        assert_eq!(args.include_data_files, vec!["a.txt=docs/a.txt"]);
+        assert_eq!(args.include_packages, vec!["mypkg"]);
+        assert_eq!(args.include_modules, vec!["mypkg.extra"]);
+        assert!(args.uac_admin && args.uac_uiaccess);
+        assert_eq!(args.company.as_deref(), Some("示例公司"));
+        assert_eq!(args.product.as_deref(), Some("示例产品"));
+        assert_eq!(args.file_version.as_deref(), Some("1.2.3.4"));
+        assert_eq!(args.product_version.as_deref(), Some("1.2.3.4"));
+        assert_eq!(args.copyright.as_deref(), Some("© 2026"));
+        assert_eq!(args.jobs, Some(8));
+        assert!(args.no_compression);
+        assert_eq!(args.lto, Some(true));
+    }
+
+    #[test]
+    fn jobs_must_be_in_range() {
+        assert_eq!(
+            parse(&args_of(&["--jobs", "0"])).expect_err("0 不行").code,
+            EXIT_USAGE
+        );
+        assert_eq!(
+            parse(&args_of(&["--jobs", "129"]))
+                .expect_err("太大不行")
+                .code,
+            EXIT_USAGE
+        );
+        assert_eq!(
+            parse(&args_of(&["--jobs", "abc"]))
+                .expect_err("非数字不行")
+                .code,
+            EXIT_USAGE
+        );
+    }
+
+    #[test]
+    fn advanced_options_reach_the_build_request() {
+        let form = Form {
+            plugins: vec!["pyside6".to_string()],
+            include_packages: vec!["mypkg".to_string()],
+            include_modules: vec!["mypkg.extra".to_string()],
+            include_data_dirs: vec!["assets=assets".to_string()],
+            include_data_files: vec!["a.txt=docs/a.txt".to_string()],
+            uac_admin: true,
+            uac_uiaccess: true,
+            company_name: "示例公司".to_string(),
+            product_name: "示例产品".to_string(),
+            file_version: "1.2.3.4".to_string(),
+            product_version: "1.2.3.4".to_string(),
+            copyright: "© 2026".to_string(),
+            jobs: 8,
+            no_compression: true,
+            lto: "yes".to_string(),
+            ..Form::default()
+        };
+        let effective = Effective {
+            form,
+            python: String::new(),
+            compiler_kind: String::new(),
+            compiler_path: String::new(),
+            warnings: Vec::new(),
+        };
+        let request = request_of(&effective);
+        assert_eq!(request.plugins, vec!["pyside6"]);
+        assert_eq!(request.include_packages, vec!["mypkg"]);
+        assert_eq!(request.include_modules, vec!["mypkg.extra"]);
+        assert_eq!(request.include_data_dirs, vec!["assets=assets"]);
+        assert_eq!(request.include_data_files, vec!["a.txt=docs/a.txt"]);
+        assert!(request.uac_admin && request.uac_uiaccess);
+        assert_eq!(request.company_name, "示例公司");
+        assert_eq!(request.product_name, "示例产品");
+        assert_eq!(request.file_version, "1.2.3.4");
+        assert_eq!(request.product_version, "1.2.3.4");
+        assert_eq!(request.copyright, "© 2026");
+        assert_eq!(request.jobs, 8);
+        assert!(request.no_compression);
+        assert_eq!(request.lto, "yes");
     }
 
     #[test]

@@ -27,6 +27,22 @@
     pythonHint: true,
     degrade: true,
     extra: '',
+    // 高级参数：没有单独的表单控件，但会被预设/导入带进来，并原样交给打包
+    plugins: [],
+    includePackages: [],
+    includeModules: [],
+    includeDataDirs: [],
+    includeDataFiles: [],
+    uacAdmin: false,
+    uacUiaccess: false,
+    companyName: '',
+    productName: '',
+    fileVersion: '',
+    productVersion: '',
+    copyright: '',
+    jobs: 0,
+    noCompression: false,
+    lto: '',
     pythonChoice: '3.12',
     pythonCanPrepare: true,
     // 有版本因本机缺 MSVC 被隐藏时，弹窗里要给「配置 C++ 编译环境」入口
@@ -885,7 +901,22 @@
       smoke: state.smoke,
       degrade: state.degrade,
       compiler: state.compiler,
-      extra: state.extra
+      extra: state.extra,
+      plugins: state.plugins,
+      include_packages: state.includePackages,
+      include_modules: state.includeModules,
+      include_data_dirs: state.includeDataDirs,
+      include_data_files: state.includeDataFiles,
+      uac_admin: state.uacAdmin,
+      uac_uiaccess: state.uacUiaccess,
+      company_name: state.companyName,
+      product_name: state.productName,
+      file_version: state.fileVersion,
+      product_version: state.productVersion,
+      copyright: state.copyright,
+      jobs: state.jobs,
+      no_compression: state.noCompression,
+      lto: state.lto
     };
   }
 
@@ -986,7 +1017,22 @@
       smoke: state.smoke,
       python_hint: state.pythonHint,
       degrade: state.degrade,
-      extra: state.extra
+      extra: state.extra,
+      plugins: state.plugins,
+      include_packages: state.includePackages,
+      include_modules: state.includeModules,
+      include_data_dirs: state.includeDataDirs,
+      include_data_files: state.includeDataFiles,
+      uac_admin: state.uacAdmin,
+      uac_uiaccess: state.uacUiaccess,
+      company_name: state.companyName,
+      product_name: state.productName,
+      file_version: state.fileVersion,
+      product_version: state.productVersion,
+      copyright: state.copyright,
+      jobs: state.jobs,
+      no_compression: state.noCompression,
+      lto: state.lto
     };
   }
 
@@ -1011,6 +1057,22 @@
     state.pythonHint = form.python_hint !== false;
     state.degrade = form.degrade !== false;
     state.extra = form.extra || '';
+    state.plugins = Array.isArray(form.plugins) ? form.plugins : [];
+    state.includePackages = Array.isArray(form.include_packages) ? form.include_packages : [];
+    state.includeModules = Array.isArray(form.include_modules) ? form.include_modules : [];
+    state.includeDataDirs = Array.isArray(form.include_data_dirs) ? form.include_data_dirs : [];
+    state.includeDataFiles = Array.isArray(form.include_data_files) ? form.include_data_files : [];
+    state.uacAdmin = form.uac_admin === true;
+    state.uacUiaccess = form.uac_uiaccess === true;
+    state.companyName = form.company_name || '';
+    state.productName = form.product_name || '';
+    state.fileVersion = form.file_version || '';
+    state.productVersion = form.product_version || '';
+    state.copyright = form.copyright || '';
+    const jobs = Number(form.jobs);
+    state.jobs = Number.isFinite(jobs) && jobs > 0 ? Math.min(128, Math.floor(jobs)) : 0;
+    state.noCompression = form.no_compression === true;
+    state.lto = form.lto === 'yes' || form.lto === 'no' ? form.lto : '';
 
     $('appName').value = state.name;
     $('extraArgs').value = state.extra;
@@ -1096,16 +1158,67 @@
       state.presets = [];
     }
     paintPresets();
+    paintPresetCommandFromSelection();
   }
 
-  // 预设是「参数模板」：里面留空的项不覆盖当前项目（脚本、输出目录、名字、图标）
-  async function applyPreset() {
-    const preset = selectedPreset();
-    if (!preset || !bridge) return;
-    if (!preset.valid) {
-      showModal('这个预设读不了', preset.error, 'warn');
-      return;
-    }
+  // 预设是「参数模板」：里面留空的项不覆盖当前项目（脚本、输出目录、名字、图标）。
+  // 套用前强制补全文件属性：公司/产品/版本必填，版权可空。
+  let pendingPreset = null;
+
+  function presetMetaValues() {
+    return {
+      company: $('presetCompany').value.trim(),
+      product: $('presetProduct').value.trim(),
+      fileVersion: $('presetFileVersion').value.trim(),
+      productVersion: $('presetProductVersion').value.trim(),
+      copyright: $('presetCopyright').value.trim()
+    };
+  }
+
+  function versionOk(value) {
+    return /^\d+(\.\d+){0,3}$/.test(value);
+  }
+
+  function validatePresetMeta(showError) {
+    const values = presetMetaValues();
+    let error = '';
+    if (!values.company) error = '请填写公司名';
+    else if (!values.product) error = '请填写产品名';
+    else if (!values.fileVersion) error = '请填写文件版本，例如 1.0.0.0';
+    else if (!versionOk(values.fileVersion)) error = '文件版本只能是数字和点，例如 1.0.0.0';
+    else if (!values.productVersion) error = '请填写产品版本，例如 1.0.0.0';
+    else if (!versionOk(values.productVersion)) error = '产品版本只能是数字和点，例如 1.0.0.0';
+    if (showError) $('presetMetaError').textContent = error;
+    $('presetMetaOk').disabled = !!error;
+    return !error;
+  }
+
+  function openPresetMeta(preset, imported) {
+    pendingPreset = { preset: preset, imported: imported };
+    const form = imported.form || {};
+    const native = baseName(state.script).replace(/\.py$/i, '');
+    $('presetCompany').value = form.company_name || state.companyName || '';
+    $('presetProduct').value = form.product_name || state.productName || state.name || native || '';
+    $('presetFileVersion').value = form.file_version || state.fileVersion || '1.0.0.0';
+    $('presetProductVersion').value = form.product_version || state.productVersion || '1.0.0.0';
+    $('presetCopyright').value = form.copyright || state.copyright || '';
+    $('presetMetaError').textContent = '';
+    validatePresetMeta(false);
+    $('presetMetaLayer').classList.remove('hidden');
+    $('presetCompany').focus();
+  }
+
+  function closePresetMeta() {
+    $('presetMetaLayer').classList.add('hidden');
+    pendingPreset = null;
+  }
+
+  async function confirmPresetMeta() {
+    if (!pendingPreset || !validatePresetMeta(true)) return;
+    const preset = pendingPreset.preset;
+    const imported = pendingPreset.imported;
+    const form = imported.form;
+    const meta = presetMetaValues();
     const keep = {
       script: state.script,
       outDir: state.outDir,
@@ -1113,20 +1226,28 @@
       icon: state.icon
     };
     try {
-      const imported = await bridge.invoke('preset_load', { name: preset.name });
-      applyForm(imported.form);
-      if (!imported.form.script) state.script = keep.script;
-      if (!imported.form.out_dir) state.outDir = keep.outDir;
-      if (!imported.form.name) state.name = keep.name;
-      if (!imported.form.icon) state.icon = keep.icon;
+      applyForm(form);
+      if (!form.script) state.script = keep.script;
+      if (!form.out_dir) state.outDir = keep.outDir;
+      if (!form.name) state.name = keep.name;
+      if (!form.icon) state.icon = keep.icon;
+      // 弹窗里填的覆盖预设里的值
+      state.companyName = meta.company;
+      state.productName = meta.product;
+      state.fileVersion = meta.fileVersion;
+      state.productVersion = meta.productVersion;
+      state.copyright = meta.copyright;
       if (imported.python) state.pythonSetting = imported.python;
       if (imported.compiler) state.compilerSetting = imported.compiler;
       $('appName').value = state.name;
       update();
+      saveSwitches();
       await persistSettings();
       await loadEnv();
       paintSettings();
-
+      closePresetMeta();
+      $('presetHint').textContent = '已套用「' + (preset.title || preset.name) + '」';
+      await paintPresetCommand();
       const missing = imported.missing || [];
       if (missing.length) {
         showModal(
@@ -1134,11 +1255,88 @@
           '这些路径在这台机器上找不到：' + missing.join('、') + '。其余参数已应用。',
           'warn'
         );
-      } else {
-        $('presetHint').textContent = '已套用「' + (preset.title || preset.name) + '」';
       }
     } catch (error) {
       showModal('套用预设失败', String(error && error.message ? error.message : error), 'warn');
+    }
+  }
+
+  async function applyPreset() {
+    const preset = selectedPreset();
+    if (!preset || !bridge) return;
+    if (!preset.valid) {
+      showModal('这个预设读不了', preset.error, 'warn');
+      return;
+    }
+    try {
+      const imported = await bridge.invoke('preset_load', { name: preset.name });
+      openPresetMeta(preset, imported);
+    } catch (error) {
+      showModal('读取预设失败', String(error && error.message ? error.message : error), 'warn');
+    }
+  }
+
+  // 预设命令预览：把表单值并到当前请求上，不改变真实状态
+  function requestWithForm(form) {
+    const request = request();
+    if (!form) return request;
+    request.onefile = form.mode !== 'standalone';
+    request.console = form.console === 'force';
+    request.show_progress = form.progress !== false;
+    request.download = form.download !== false;
+    request.smoke = form.smoke !== false;
+    request.degrade = form.degrade !== false;
+    request.extra = form.extra || '';
+    request.plugins = form.plugins || [];
+    request.include_packages = form.include_packages || [];
+    request.include_modules = form.include_modules || [];
+    request.include_data_dirs = form.include_data_dirs || [];
+    request.include_data_files = form.include_data_files || [];
+    request.uac_admin = form.uac_admin === true;
+    request.uac_uiaccess = form.uac_uiaccess === true;
+    request.company_name = form.company_name || '';
+    request.product_name = form.product_name || '';
+    request.file_version = form.file_version || '';
+    request.product_version = form.product_version || '';
+    request.copyright = form.copyright || '';
+    request.jobs = Number(form.jobs) > 0 ? Number(form.jobs) : 0;
+    request.no_compression = form.no_compression === true;
+    request.lto = form.lto === 'yes' || form.lto === 'no' ? form.lto : '';
+    if (form.script) request.script = form.script;
+    if (form.out_dir) request.out_dir = form.out_dir;
+    if (form.name) request.name = form.name;
+    if (form.icon) request.icon = form.icon;
+    return request;
+  }
+
+  async function showPresetCommand(value) {
+    if (!bridge) return;
+    if (!value || !value.script) {
+      $('presetCommand').value = '';
+      return;
+    }
+    try {
+      $('presetCommand').value = await bridge.invoke('preview_command', { request: value });
+    } catch (error) {
+      $('presetCommand').value = '';
+    }
+  }
+
+  async function paintPresetCommand() {
+    await showPresetCommand(request());
+  }
+
+  async function paintPresetCommandFromSelection() {
+    const preset = selectedPreset();
+    if (!preset || !preset.valid || !bridge) {
+      $('presetCommand').value = '';
+      return;
+    }
+    try {
+      const imported = await bridge.invoke('preset_load', { name: preset.name });
+      await showPresetCommand(requestWithForm(imported.form));
+    } catch (error) {
+      $('presetCommand').value = '';
     }
   }
 
@@ -1445,6 +1643,7 @@
     if (!picked) return;
     state.script = picked;
     update();
+    paintPresetCommandFromSelection();
   });
 
   $('pickOut').addEventListener('click', async function () {
@@ -1453,6 +1652,7 @@
     if (!picked) return;
     state.outDir = picked;
     update();
+    paintPresetCommandFromSelection();
   });
 
   $('pickIcon').addEventListener('click', async function () {
@@ -1522,6 +1722,21 @@
     state.name = '';
     state.icon = '';
     state.extra = '';
+    state.plugins = [];
+    state.includePackages = [];
+    state.includeModules = [];
+    state.includeDataDirs = [];
+    state.includeDataFiles = [];
+    state.uacAdmin = false;
+    state.uacUiaccess = false;
+    state.companyName = '';
+    state.productName = '';
+    state.fileVersion = '';
+    state.productVersion = '';
+    state.copyright = '';
+    state.jobs = 0;
+    state.noCompression = false;
+    state.lto = '';
     state.mode = 'onefile';
     state.console = 'force';
     state.progress = true;
@@ -1855,10 +2070,22 @@
     button.disabled = false;
   });
 
-  $('presetSelect').addEventListener('change', paintPresetHint);
+  $('presetSelect').addEventListener('change', function () {
+    paintPresetHint();
+    paintPresetCommandFromSelection();
+  });
   $('presetApply').addEventListener('click', applyPreset);
   $('presetReset').addEventListener('click', resetPreset);
   $('presetOpen').addEventListener('click', openPresetDir);
+
+  $('presetMetaOk').addEventListener('click', confirmPresetMeta);
+  $('presetMetaCancel').addEventListener('click', closePresetMeta);
+  $('presetMetaLayer').addEventListener('click', function (event) {
+    if (event.target === $('presetMetaLayer')) closePresetMeta();
+  });
+  ['presetCompany', 'presetProduct', 'presetFileVersion', 'presetProductVersion', 'presetCopyright'].forEach(function (id) {
+    $(id).addEventListener('input', function () { validatePresetMeta(false); });
+  });
 
   /* ---------------- 窗口按钮 ---------------- */
 
@@ -1926,6 +2153,11 @@
   });
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape') return;
+    if (!$('presetMetaLayer').classList.contains('hidden')) {
+      event.preventDefault();
+      closePresetMeta();
+      return;
+    }
     if (!$('pythonLayer').classList.contains('hidden')) {
       event.preventDefault();
       finishPython(false);
