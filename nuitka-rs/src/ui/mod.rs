@@ -5,6 +5,7 @@ use crate::nuitka::bootstrap::{
     EnvPlan, PythonOptions, plan, python_options as build_python_options,
 };
 use crate::nuitka::build;
+use crate::nuitka::feedback;
 use crate::nuitka::settings::{self as config, Form, Imported, Loaded, Settings};
 use crate::nuitka::{EnvStatus, Report};
 
@@ -145,6 +146,28 @@ async fn export_diagnostics() -> Result<String, String> {
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// 「人民的意见」：读一次环境与最近一次打包日志，脱敏后交给界面预览。
+#[tauri::command]
+async fn feedback_preview(request: feedback::Context) -> Result<feedback::Feedback, String> {
+    tauri::async_runtime::spawn_blocking(move || feedback::preview(&request))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// 发送反馈：正文落盘 + 拉起系统邮件客户端。客户端没拉起来也算成功，界面会引导手动发信。
+#[tauri::command]
+async fn send_feedback(request: feedback::Request) -> Result<feedback::Sent, String> {
+    tauri::async_runtime::spawn_blocking(move || feedback::send(request))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// 页脚那行「或者直接发送邮件至 …」：只开空信。
+#[tauri::command]
+fn open_feedback_mail() -> Result<(), String> {
+    feedback::open_plain_mail()
 }
 
 #[tauri::command]
@@ -473,6 +496,9 @@ pub fn run() {
             export_config,
             import_config,
             export_diagnostics,
+            feedback_preview,
+            send_feedback,
+            open_feedback_mail,
             preview_command,
             compression_ready,
             install_compression,

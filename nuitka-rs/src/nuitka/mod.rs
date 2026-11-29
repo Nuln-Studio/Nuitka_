@@ -4,6 +4,7 @@ pub(crate) mod build;
 pub(crate) mod deps;
 pub(crate) mod diagnostics;
 pub(crate) mod dialog;
+pub(crate) mod feedback;
 pub(crate) mod fetch;
 pub(crate) mod instance;
 pub(crate) mod lock;

@@ -65,6 +65,14 @@
   <symbol id="ic-back" viewBox="0 0 24 24">
     <path d="M10 6.5L4.5 12l5.5 5.5M4.5 12h13"/>
   </symbol>
+  <symbol id="ic-send" viewBox="0 0 24 24">
+    <path d="M20 4.6L10.4 14.2"/>
+    <path d="M20 4.6l-6.1 15.2-3.5-5.6-5.6-3.5z"/>
+  </symbol>
+  <symbol id="ic-eye" viewBox="0 0 24 24">
+    <path d="M3.5 12s3.2-5.6 8.5-5.6S20.5 12 20.5 12s-3.2 5.6-8.5 5.6S3.5 12 3.5 12z"/>
+    <circle cx="12" cy="12" r="2.4"/>
+  </symbol>
 </svg>
 
 <header class="titlebar" data-tauri-drag-region id="titlebar" title="双击可最大化/还原">
@@ -155,7 +163,7 @@
   </div>
 
   <div class="wizard-foot">
-    <span class="foot-mark">NUITKA++ / 0.2.0</span>
+    <span class="foot-mark">NUITKA++ / 0.3.5</span>
     <span class="grow"></span>
     <button class="btn secondary" id="prepare" title="选择 Python 版本并准备编译环境">准备环境</button>
     <button class="btn primary" id="primary" disabled>请稍候</button>
@@ -546,7 +554,7 @@
               <img src="app-icon.png" alt="" width="52" height="52" draggable="false">
               <div class="about-id">
                 <h3>Nuitka++</h3>
-                <span class="about-version" id="aboutVersion">0.2.0</span>
+                <span class="about-version" id="aboutVersion">0.3.5</span>
                 <p class="about-tag">基于 Rust 的 Nuitka 图形化打包工具</p>
               </div>
               <span class="grow"></span>
@@ -598,7 +606,105 @@
       <footer class="footerbar">
         <span class="status" id="aboutStatus">零阑工坊 · 用 Rust 和 Nuitka 拼起来的工具</span>
         <span class="grow"></span>
+        <button class="link" id="openFeedback"><svg class="ic"><use href="#ic-send"/></svg>人民的意见</button>
         <button class="btn primary" id="aboutBack"><svg class="ic"><use href="#ic-back"/></svg>返回设置</button>
+      </footer>
+    </section>
+
+    <!-- 人民的意见：反馈不塞进设置页，单开一页，写得下需求也看得清隐私处理 -->
+    <section class="page hidden" id="pageFeedback">
+      <div class="page-frame">
+        <header class="page-head">
+          <div class="page-heading feedback-heading">
+            <span class="feedback-seal" aria-hidden="true">人民</span>
+            <div class="feedback-heading-text">
+              <h2 class="feedback-title">人民的意见</h2>
+              <p class="page-sub">以人民的名义，倾听用户的声音</p>
+            </div>
+          </div>
+          <div class="page-meta">
+            <span class="meta-key">FEEDBACK</span>
+            <span class="meta-val">致 NULN STUDIO</span>
+          </div>
+        </header>
+
+        <div class="page-inner">
+          <div class="sheet feedback-sheet">
+            <section class="group">
+              <header class="group-head">
+                <h3>内容</h3>
+                <span class="group-rule"></span>
+              </header>
+
+              <div class="field">
+                <label class="label" for="feedbackText">反馈内容</label>
+                <div class="control">
+                  <textarea class="input feedback-text" id="feedbackText" rows="4" placeholder="诉说您的需求" spellcheck="false"></textarea>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="label" for="feedbackEmail">回信邮箱<em class="feedback-req">必填</em></label>
+                <div class="control">
+                  <input class="input" id="feedbackEmail" type="email" placeholder="请留个邮箱，群众的呼声，句句有回应" spellcheck="false" autocomplete="email">
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <header class="group-head">
+                <h3>附件</h3>
+                <span class="group-rule"></span>
+              </header>
+
+              <div class="switches">
+                <label class="switch-row">
+                  <span class="switch-text">
+                    <strong>附带当前环境信息</strong>
+                    <small id="feedbackEnvSummary">正在读取环境信息…</small>
+                  </span>
+                  <span class="switch"><input type="checkbox" id="optFeedbackEnv" checked><i class="knob"></i></span>
+                </label>
+
+                <label class="switch-row">
+                  <span class="switch-text">
+                    <strong>附带最新打包日志</strong>
+                    <small class="feedback-privacy">└─ 详情：我们尊重且希望保护您的隐私。自动保留 INFO / WARN / ERROR 级别，剔除进度等无用输出，自动剔除您的 Windows 用户名、项目路径，并检测中文路径雷区。</small>
+                  </span>
+                  <span class="switch"><input type="checkbox" id="optFeedbackLog" checked><i class="knob"></i></span>
+                </label>
+              </div>
+
+              <div class="feedback-preview-row">
+                <button class="link" id="previewFeedbackLog" type="button"><svg class="ic"><use href="#ic-eye"/></svg>预览日志</button>
+                <span class="feedback-preview-hint" id="feedbackPreviewHint"></span>
+              </div>
+            </section>
+
+            <div class="feedback-send">
+              <button class="btn primary feedback-send-btn" id="sendFeedback" type="button" title="通过 HTTPS 提交到 Nuln Studio 的反馈接口">
+                <svg class="ic"><use href="#ic-send"/></svg>反馈给 Nuln Studio
+              </button>
+              <p class="feedback-error hidden" id="feedbackError"></p>
+              <p class="feedback-note">或者直接发送邮件至
+                <button class="feedback-mail-link" id="openFeedbackMail" type="button">nuln_studio0707@163.com</button>
+              </p>
+              <div class="feedback-result hidden" id="feedbackResult">
+                <p class="feedback-result-path" id="feedbackResultPath"></p>
+                <div class="feedback-result-actions">
+                  <button class="link" id="copyFeedback" type="button"><svg class="ic"><use href="#ic-copy"/></svg>复制全文</button>
+                  <button class="link" id="openFeedbackDir" type="button"><svg class="ic"><use href="#ic-folder"/></svg>打开所在文件夹</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="footerbar">
+        <span class="status" id="feedbackStatus">反馈会通过 HTTPS 提交，并附上脱敏后的环境与日志副本</span>
+        <span class="grow"></span>
+        <button class="btn secondary" id="feedbackBack"><svg class="ic"><use href="#ic-back"/></svg>返回关于</button>
       </footer>
     </section>
   </div>
@@ -644,6 +750,18 @@
   </div>
 </div>
 
+<!-- 反馈发出去了才弹这个，别再拿状态栏的小字打发人 -->
+<div class="modal-layer hidden" id="feedbackDoneLayer">
+  <div class="modal feedback-done" role="dialog" aria-modal="true" aria-labelledby="feedbackDoneTitle">
+    <h3 id="feedbackDoneTitle">同志您好！</h3>
+    <p id="feedbackDoneBody">感谢您的反馈。如果您的反馈有效，我们将尽快解决您的诉求！</p>
+    <p class="modal-note" id="feedbackDoneNote">回信会发到您留下的邮箱。</p>
+    <div class="modal-actions">
+      <button class="btn primary" id="feedbackDoneClose">知道了</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-layer hidden" id="presetMetaLayer">
   <div class="modal preset-meta" role="dialog" aria-modal="true" aria-labelledby="presetMetaTitle">
     <h3 id="presetMetaTitle">补全文件信息</h3>
@@ -674,6 +792,19 @@
     <div class="modal-actions">
       <button class="btn secondary" id="presetMetaCancel">取消</button>
       <button class="btn primary" id="presetMetaOk" disabled>套用</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-layer hidden" id="feedbackPreviewLayer">
+  <div class="modal feedback-preview-modal" role="dialog" aria-modal="true" aria-labelledby="feedbackPreviewTitle">
+    <h3 id="feedbackPreviewTitle">日志预览（已脱敏）</h3>
+    <p class="feedback-preview-caption" id="feedbackPreviewCaption"></p>
+    <ul class="feedback-preview-risks hidden" id="feedbackPreviewRisks"></ul>
+    <pre class="feedback-preview-body" id="feedbackPreviewBody"></pre>
+    <div class="modal-actions">
+      <button class="btn secondary" id="copyFeedbackPreview" type="button"><svg class="ic"><use href="#ic-copy"/></svg>复制全文</button>
+      <button class="btn primary" id="closeFeedbackPreview" type="button">关闭</button>
     </div>
   </div>
 </div>
