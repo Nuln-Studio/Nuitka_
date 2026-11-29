@@ -279,10 +279,12 @@ fn os_summary() -> (String, String) {
 fn parse_build(text: &str) -> Option<u32> {
     for token in text.split(|c: char| !(c.is_ascii_digit() || c == '.')) {
         let parts: Vec<&str> = token.split('.').filter(|part| !part.is_empty()).collect();
-        if parts.len() >= 3 && parts[0] == "10" && parts[1] == "0" {
-            if let Ok(build) = parts[2].parse() {
-                return Some(build);
-            }
+        if parts.len() >= 3
+            && parts[0] == "10"
+            && parts[1] == "0"
+            && let Ok(build) = parts[2].parse()
+        {
+            return Some(build);
         }
     }
     None
@@ -510,7 +512,7 @@ fn tokens(script: &str, out_dir: &str, python_path: &str) -> Vec<Token> {
         add_path(&mut list, Path::new(out_dir.trim()), "%OUTDIR%");
     }
 
-    list.sort_by(|a, b| b.value.chars().count().cmp(&a.value.chars().count()));
+    list.sort_by_key(|token| std::cmp::Reverse(token.value.chars().count()));
     list
 }
 
@@ -731,12 +733,12 @@ fn path_risks(raw: &str, script: &str, out_dir: &str) -> Vec<String> {
             "输出目录包含中文，建议换成纯英文路径再打包（反馈里已隐藏具体路径）。".to_string(),
         );
     }
-    if let Some(base) = paths::base() {
-        if has_cjk(&base.to_string_lossy()) {
-            risks.push(
-                "程序所在目录包含中文，建议换到纯英文目录（反馈里已隐藏具体路径）。".to_string(),
-            );
-        }
+    if let Some(base) = paths::base()
+        && has_cjk(&base.to_string_lossy())
+    {
+        risks.push(
+            "程序所在目录包含中文，建议换到纯英文目录（反馈里已隐藏具体路径）。".to_string(),
+        );
     }
 
     let hits = chinese_paths(raw);
