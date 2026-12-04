@@ -282,14 +282,21 @@ fn arguments_for(request: &Request, free_mb: Option<u64>) -> Vec<String> {
             args.push(format!("--include-module={name}"));
         }
     }
+    // 数据路径按入口脚本所在目录解析：Nuitka 是按它自己的工作目录（Nuitka++ 的 exe 目录）
+    // 解析的，用户写 `UI=UI` 会得到 "must specify existing source data directory"。
+    let script_dir = Path::new(&request.script)
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .or_else(|| std::env::current_dir().ok());
     for pair in &request.include_data_dirs {
         if let Some(value) = clean(pair) {
-            args.push(format!("--include-data-dir={value}"));
+            args.push(format!("--include-data-dir={}", resolve_data(value, script_dir.as_deref())));
         }
     }
     for pair in &request.include_data_files {
         if let Some(value) = clean(pair) {
-            args.push(format!("--include-data-files={value}"));
+            args.push(format!("--include-data-files={}", resolve_data(value, script_dir.as_deref())));
         }
     }
     if request.uac_admin {
@@ -327,6 +334,59 @@ fn arguments_for(request: &Request, free_mb: Option<u64>) -> Vec<String> {
 ///
 /// 直接 `split_whitespace` 会把 `--include-data-dir=D:\我的 数据=data` 切成两段，
 /// Nuitka 于是收到两个错参数。Windows 上带空格的路径太常见了。
+/// Nuitka 子进程的工作目录 = 入口脚本所在目录。
+///
+/// 这样所有相对路径（`UI=UI`、附加参数里的相对路径、相对输出目录）都和
+/// 「在工程目录里敲命令」一致，用户不必写绝对路径。
+fn request_dir(request: &Request) -> Option<PathBuf> {
+    let script = Path::new(request.script.trim());
+    let parent = script.parent()?;
+    if parent.as_os_str().is_empty() {
+        return None;
+    }
+    Some(if parent.is_absolute() {
+        parent.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(parent)
+    })
+}
+
+/// `--include-data-dir=UI=UI` 里的相对源路径，按入口脚本所在目录补成绝对路径。
+///
+/// Nuitka 是按自己的工作目录解析的，而 Nuitka++ 的工作目录是它 exe 所在目录，
+/// 用户按直觉写 `UI=UI` 必然报 "must specify existing source data directory"。
+/// 目标路径（产物里的位置）保持原样，只补源路径。
+fn resolve_data(value: &str, base: Option<&Path>) -> String {
+    // 只写 `UI` 也认：等于 `UI=UI`。用户不用记「源=目标」，更接近平时敲命令的手感。
+    let (source, target) = match value.split_once('=') {
+        Some((source, target)) => (source.trim(), target.trim().to_string()),
+        None => {
+            let source = value.trim();
+            let target = Path::new(source)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| source.to_string());
+            (source, target)
+        }
+    };
+    if source.is_empty() {
+        return value.to_string();
+    }
+    let Some(base) = base else {
+        return if target.is_empty() {
+            value.to_string()
+        } else {
+            format!("{source}={target}")
+        };
+    };
+    let resolved = if Path::new(source).is_absolute() {
+        PathBuf::from(source)
+    } else {
+        base.join(source)
+    };
+    format!("{}={target}", resolved.display())
+}
+
 fn extra_tokens(extra: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -837,6 +897,9 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
     let started = Instant::now();
     let mut args = arguments(request);
     let mut notices: Vec<String> = Vec::new();
+    // 在入口脚本所在目录里跑 Nuitka：用户写 `UI=UI`、`--include-data-dir=UI=UI`
+    // 都按工程目录解析，和在 cmd 里 cd 过去敲命令一个效果，不用写绝对路径。
+    let work_dir = request_dir(request);
 
     // 内存不够时 arguments() 已经自己加了 --onefile-no-compression，
     // 这里把原因说给用户听，否则他只会觉得「怎么这次没压缩」
@@ -853,7 +916,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         notices.push(notice);
     }
 
-    let mut result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None)?;
+    let mut result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None, work_dir.as_deref())?;
 
     if result.cancelled {
         let seconds = started.elapsed().as_secs();
@@ -882,7 +945,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         retry.compiler = "gcc".to_string();
         args = arguments(&retry);
         on_line(&format!("[命令] {}", command_line(&retry)));
-        result = execute(&python, &args, Some(&gcc), &mut notices, &mut on_line, None)?;
+        result = execute(&python, &args, Some(&gcc), &mut notices, &mut on_line, None, work_dir.as_deref())?;
         if result.cancelled {
             let seconds = started.elapsed().as_secs();
             log::info(&format!("打包已取消（{seconds} 秒）"));
@@ -915,7 +978,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         if !notices.contains(&notice) {
             notices.push(notice);
         }
-        result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None)?;
+        result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None, work_dir.as_deref())?;
         if result.cancelled {
             let seconds = started.elapsed().as_secs();
             log::info(&format!("打包已取消（{seconds} 秒）"));
@@ -1005,13 +1068,22 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                     Smoke::Crashed { code, detail } => {
                         // 编译通过、但一启动就抛异常：最多见的不是代码错，而是数据文件没带上
                         // （脚本里用相对路径读 UI/qss/配置），GUI 关了控制台，用户只看到「双击没反应」。
-                        let message = format!(
+                        let mut message = format!(
                             "打包完成，但产物一启动就退出了（退出码 {code}）：{detail}\n\
 常见原因是数据文件没带上：脚本里用相对路径读的 qss、配置、资源目录，\
 要写进「附加数据」的「数据目录 / 数据文件」（例如 UI=UI、config.ini=config.ini），\
 打包后才会跟产物放在一起（按双击的方式运行时，当前目录就是产物所在目录）。\n\
 完整输出见程序目录的 nuitka-rs.log。"
                         );
+                        // 单文件模式最容易踩这个坑：数据确实打进去了，但运行时解压在临时目录，
+                        // 脚本按当前目录读还是找不到。得把矛头指向「改用 __file__」或「改打单目录」。
+                        if request.onefile && detail.contains("No such file or directory") {
+                            message.push_str(
+                                "\n注意：这次是单文件模式。数据被打进 exe 后是在临时目录里解压的，\
+脚本用相对路径（当前目录）读不到。两个办法：把「输出形式」改成单目录；\
+或者把读文件的地方改成用 __file__ 所在目录拼路径，再打单文件。",
+                            );
+                        }
                         log::error(&format!("产物试运行崩溃：{detail}（退出码 {code}）"));
                         return Ok(Outcome {
                             ok: false,
@@ -1264,7 +1336,16 @@ fn retry_in_ascii_workspace(
     log::info(&format!("路径含中文，改用工作区 {} 重试", workspace.display()));
 
     let retry_args = arguments(&retry);
-    let mut result = execute(python, &retry_args, tool, notices, on_line, Some(&tmp))?;
+    let work_dir = request_dir(&retry);
+    let mut result = execute(
+        python,
+        &retry_args,
+        tool,
+        notices,
+        on_line,
+        Some(&tmp),
+        work_dir.as_deref(),
+    )?;
     if result.ok
         && let (Some(produced), Some(final_path)) =
             (target_of(&retry, &out), target_of(&retry, out_dir))
@@ -1336,8 +1417,12 @@ fn execute(
     notices: &mut Vec<String>,
     on_line: &mut dyn FnMut(&str),
     temp_dir: Option<&Path>,
+    working_dir: Option<&Path>,
 ) -> Result<RunResult, String> {
     let mut command = crate::util::command(python);
+    if let Some(dir) = working_dir {
+        command.current_dir(dir);
+    }
     command
         .args(args)
         .stdin(Stdio::null())
@@ -1758,8 +1843,8 @@ FileNotFoundError: [Errno 2] No such file or directory: 'UI/Style1.qss'\n";
             "--enable-plugin=tk-inter",
             "--include-package=mypkg",
             "--include-module=mypkg.extra",
-            "--include-data-dir=assets=assets",
-            "--include-data-files=README.md=docs/README.md",
+            "--include-data-dir=D:\\work\\assets=assets",
+            "--include-data-files=D:\\work\\README.md=docs/README.md",
             "--windows-uac-admin",
             "--windows-uac-uiaccess",
             "--company-name=示例公司",
@@ -1791,6 +1876,61 @@ FileNotFoundError: [Errno 2] No such file or directory: 'UI/Style1.qss'\n";
         assert!(!args.iter().any(|item| item.starts_with("--enable-plugin=")));
         assert!(!args.iter().any(|item| item.starts_with("--company-name=")));
         assert!(!args.contains(&"--lto=yes".to_string()));
+    }
+
+    /// 数据路径按脚本目录解析：用户写 `UI=UI` 时不能把相对路径原样丢给 Nuitka。
+    #[test]
+    fn data_paths_resolve_against_the_script_folder() {
+        let base = Path::new(r"D:\proj\GraphVein");
+        assert_eq!(
+            resolve_data("UI=UI", Some(base)),
+            r"D:\proj\GraphVein\UI=UI"
+        );
+        assert_eq!(
+            resolve_data("config.ini=config.ini", Some(base)),
+            r"D:\proj\GraphVein\config.ini=config.ini"
+        );
+        // 已经是绝对路径就别动
+        assert_eq!(resolve_data(r"E:\assets\UI=UI", Some(base)), r"E:\assets\UI=UI");
+        // 只写名字等于同名映射，用户不用记「源=目标」
+        assert_eq!(resolve_data("UI", Some(base)), r"D:\proj\GraphVein\UI=UI");
+        assert_eq!(resolve_data("assets/img", Some(base)), r"D:\proj\GraphVein\assets/img=img");
+        assert_eq!(resolve_data("UI=UI", None), "UI=UI");
+    }
+
+    #[test]
+    fn data_arguments_are_absolute_against_the_script() {
+        let mut request = sample();
+        request.script = r"D:\proj\GraphVein\StartInGUI.py".to_string();
+        request.include_data_dirs = vec!["UI=UI".into()];
+        request.include_data_files = vec!["config.ini=config.ini".into()];
+        let args = arguments(&request);
+        assert!(
+            args.contains(&r"--include-data-dir=D:\proj\GraphVein\UI=UI".to_string()),
+            "{args:?}"
+        );
+        assert!(
+            args.contains(&r"--include-data-files=D:\proj\GraphVein\config.ini=config.ini".to_string()),
+            "{args:?}"
+        );
+    }
+
+    #[test]
+    fn nuitka_runs_in_the_script_folder() {
+        let mut request = sample();
+        request.script = r"D:\proj\GraphVein\StartInGUI.py".to_string();
+        assert_eq!(
+            request_dir(&request),
+            Some(PathBuf::from(r"D:\proj\GraphVein"))
+        );
+        // 相对脚本路径按当前目录补全
+        request.script = "sub/main.py".to_string();
+        let dir = request_dir(&request).expect("应该能算出目录");
+        assert!(dir.is_absolute(), "{dir:?}");
+        assert!(dir.ends_with("sub"), "{dir:?}");
+        // 脚本就在当前目录：没有可切换的目录
+        request.script = "main.py".to_string();
+        assert_eq!(request_dir(&request), None);
     }
 
     #[test]
