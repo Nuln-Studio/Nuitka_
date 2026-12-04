@@ -2038,6 +2038,24 @@ input { font: inherit; }
   color: var(--ink-3);
 }
 
+/* ---------------- 附加数据 ---------------- */
+
+/* 一行一条「源=目标」，行数不多，别用反馈页那种大输入框 */
+.data-text {
+  height: auto;
+  min-height: 54px;
+  padding: 7px 10px;
+  line-height: 19px;
+  resize: vertical;
+}
+
+.data-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+
 /* ---------------- 人民的意见 ---------------- */
 
 /* 这页的标题是整页的主张，比其它页的 h2 再大一档、加粗到底 */

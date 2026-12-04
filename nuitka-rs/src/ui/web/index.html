@@ -273,10 +273,32 @@
               <div class="field">
                 <span class="label">附加参数</span>
                 <div class="control">
-                  <input class="input" id="extraArgs" placeholder="例如 --include-data-dir=assets=assets；带空格的路径用双引号包住" spellcheck="false">
+                  <input class="input" id="extraArgs" placeholder="例如 --follow-imports --lto=no；带空格的路径用双引号包住" spellcheck="false">
                 </div>
               </div>
 
+            </section>
+
+            <section class="group">
+              <header class="group-head">
+                <h3>附加数据</h3>
+                <span class="group-rule"></span>
+              </header>
+
+              <div class="field">
+                <label class="label" for="dataDirs">数据目录</label>
+                <div class="control">
+                  <textarea class="input data-text" id="dataDirs" rows="2" placeholder="每行一条：源目录=产物里的目录，例如 UI=UI" spellcheck="false"></textarea>
+                  <p class="data-hint">脚本里用相对路径读的 qss、配置、资源目录写在这里，打包后才会跟产物放在一起；不写就只打代码，运行时找不到文件。</p>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="label" for="dataFiles">数据文件</label>
+                <div class="control">
+                  <textarea class="input data-text" id="dataFiles" rows="2" placeholder="每行一条：源文件=产物里的文件名，例如 config.ini=config.ini" spellcheck="false"></textarea>
+                </div>
+              </div>
             </section>
 
             <section class="group hidden" id="presetGroup">

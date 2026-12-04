@@ -1100,6 +1100,8 @@
 
     $('appName').value = state.name;
     $('extraArgs').value = state.extra;
+    $('dataDirs').value = state.includeDataDirs.join('\n');
+    $('dataFiles').value = state.includeDataFiles.join('\n');
     $('optProgress').checked = state.progress;
     $('optDownload').checked = state.download;
     $('optSmoke').checked = state.smoke;
@@ -1709,6 +1711,24 @@
     update();
   });
 
+  // 数据目录/文件：一行一条「源=目标」，路径里有空格也不用引号
+  function splitDataLines(value) {
+    return String(value || '')
+      .split(/\r?\n/)
+      .map(function (line) { return line.trim(); })
+      .filter(function (line) { return line.length > 0; });
+  }
+
+  $('dataDirs').addEventListener('input', function (event) {
+    state.includeDataDirs = splitDataLines(event.target.value);
+    update();
+  });
+
+  $('dataFiles').addEventListener('input', function (event) {
+    state.includeDataFiles = splitDataLines(event.target.value);
+    update();
+  });
+
   $('optProgress').addEventListener('change', function (event) {
     state.progress = event.target.checked;
     saveSwitches();
@@ -1788,6 +1808,8 @@
     state.asciiRetry = false;
     $('appName').value = '';
     $('extraArgs').value = '';
+    $('dataDirs').value = '';
+    $('dataFiles').value = '';
     $('optProgress').checked = true;
     $('optDownload').checked = true;
     $('optSmoke').checked = true;

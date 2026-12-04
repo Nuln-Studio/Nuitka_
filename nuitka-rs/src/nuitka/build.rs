@@ -411,8 +411,14 @@ enum Smoke {
 
 /// 真跑一次产物。这是唯一能抓「动态导入缺包」的手段：
 /// 编译时 Nuitka 只跟静态 import 图，`importlib.import_module("yaml")` 它看不见。
-fn smoke_run(target: &str) -> Result<Smoke, String> {
-    let mut command = crate::util::command(target);
+fn smoke_run(exe: &Path) -> Result<Smoke, String> {
+    let mut command = crate::util::command(exe);
+    // 按用户双击的方式跑：当前目录设成产物所在目录。
+    // 脚本里 `open("UI/Style1.qss")` 这种相对路径、同目录的 config.ini 都靠它才对得上；
+    // 用 Nuitka++ 自己的目录当 CWD 会把「找得到」误判成「找不到」或反过来。
+    if let Some(dir) = exe.parent() {
+        command.current_dir(dir);
+    }
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -659,6 +665,23 @@ fn target_of(request: &Request, out_dir: &Path) -> Option<PathBuf> {
     } else {
         Some(out_dir.join(format!("{name}.dist")))
     }
+}
+
+/// 试运行要的是可执行文件：单文件模式 `target` 本身就是 exe；
+/// 单目录模式 `target` 是 `xxx.dist` 目录，里面才是 `xxx.exe`。
+fn product_exe(request: &Request, target: &Path) -> Option<PathBuf> {
+    if target.is_file() {
+        return Some(target.to_path_buf());
+    }
+    let name = clean(&request.name)
+        .map(|item| item.to_string())
+        .or_else(|| {
+            Path::new(&request.script)
+                .file_stem()
+                .map(|item| item.to_string_lossy().to_string())
+        })?;
+    let exe = target.join(format!("{name}.exe"));
+    exe.is_file().then_some(exe)
 }
 
 fn python_version(python: &Path) -> Option<PyVersion> {
@@ -951,47 +974,57 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
     // 编译通过不等于产物能用：动态导入的库在编译阶段是隐形的，
     // 只有真跑一次才知道。窗口用户可以在设置里关掉，因为 GUI 程序会闪一下。
     if result.ok && produced && request.smoke {
-        on_line(&format!("[自检] 试运行产物，最多 {SMOKE_SECONDS} 秒"));
-        match smoke_run(&target)? {
-            Smoke::Started => on_line("[自检] 产物启动正常"),
-            Smoke::Missing(modules) => {
-                let packages: Vec<String> =
-                    modules.iter().map(|name| crate::nuitka::deps::pip_name(name)).collect();
-                let python = clean(&request.python).unwrap_or("python");
-                let detail = format!(
-                    "打包完成，但产物一启动就失败：缺少 {}。\n\
+        match product_exe(request, Path::new(&target)) {
+            Some(exe) => {
+                on_line(&format!(
+                    "[自检] 试运行 {}，最多 {SMOKE_SECONDS} 秒",
+                    exe.display()
+                ));
+                match smoke_run(&exe)? {
+                    Smoke::Started => on_line("[自检] 产物启动正常"),
+                    Smoke::Missing(modules) => {
+                        let packages: Vec<String> =
+                            modules.iter().map(|name| crate::nuitka::deps::pip_name(name)).collect();
+                        let python = clean(&request.python).unwrap_or("python");
+                        let detail = format!(
+                            "打包完成，但产物一启动就失败：缺少 {}。\n\
 这类依赖是动态导入的，打包前的静态检查看不到。\n装法：\"{python}\" -m pip install {}",
-                    modules.join("、"),
-                    packages.join(" ")
-                );
-                log::error(&format!("产物试运行失败：{}", modules.join("、")));
-                return Ok(Outcome {
-                    ok: false,
-                    target,
-                    seconds,
-                    detail,
-                    notices,
-                    escaped_to,
-                });
+                            modules.join("、"),
+                            packages.join(" ")
+                        );
+                        log::error(&format!("产物试运行失败：{}", modules.join("、")));
+                        return Ok(Outcome {
+                            ok: false,
+                            target,
+                            seconds,
+                            detail,
+                            notices,
+                            escaped_to,
+                        });
+                    }
+                    Smoke::Crashed { code, detail } => {
+                        // 编译通过、但一启动就抛异常：最多见的不是代码错，而是数据文件没带上
+                        // （脚本里用相对路径读 UI/qss/配置），GUI 关了控制台，用户只看到「双击没反应」。
+                        let message = format!(
+                            "打包完成，但产物一启动就退出了（退出码 {code}）：{detail}\n\
+常见原因是数据文件没带上：脚本里用相对路径读的 qss、配置、资源目录，\
+要写进「附加数据」的「数据目录 / 数据文件」（例如 UI=UI、config.ini=config.ini），\
+打包后才会跟产物放在一起（按双击的方式运行时，当前目录就是产物所在目录）。\n\
+完整输出见程序目录的 nuitka-rs.log。"
+                        );
+                        log::error(&format!("产物试运行崩溃：{detail}（退出码 {code}）"));
+                        return Ok(Outcome {
+                            ok: false,
+                            target,
+                            seconds,
+                            detail: message,
+                            notices,
+                            escaped_to,
+                        });
+                    }
+                }
             }
-            Smoke::Crashed { code, detail } => {
-                // 编译通过、但一启动就抛异常：最多见的不是代码错，而是数据文件没带上
-                // （脚本里用相对路径读 UI/qss/配置），GUI 关了控制台，用户只看到「双击没反应」。
-                let message = format!(
-                    "打包完成，但产物一启动就退出了（退出码 {code}）：{detail}\n\
-常见原因是数据文件没带上：脚本里用相对路径读的 qss、配置、资源目录要加进「包含数据目录 / 文件」，\
-打包后它们才会跟产物放在一起。\n完整输出见程序目录的 nuitka-rs.log。"
-                );
-                log::error(&format!("产物试运行崩溃：{detail}（退出码 {code}）"));
-                return Ok(Outcome {
-                    ok: false,
-                    target,
-                    seconds,
-                    detail: message,
-                    notices,
-                    escaped_to,
-                });
-            }
+            None => on_line("[自检] 产物里找不到 .exe，跳过试运行"),
         }
     }
 
@@ -2156,6 +2189,22 @@ which among other things depends on it.";
 
         // 已经不在了再调一次也不该报错
         cleanup_workspace(&workspace).expect("重复清理");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn smoke_target_is_the_exe_inside_a_standalone_folder() {
+        let root = std::env::temp_dir().join(format!("nuitka-prodexe-{}", std::process::id()));
+        let dist = root.join("demo.dist");
+        std::fs::create_dir_all(&dist).expect("建 dist");
+        std::fs::write(dist.join("demo.exe"), b"MZ").expect("写 exe");
+        let request = sample();
+        // 单目录模式：target 是 .dist 目录，试运行的是里面的 exe
+        assert_eq!(product_exe(&request, &dist), Some(dist.join("demo.exe")));
+        // 单文件模式：target 本身就是 exe
+        let onefile = root.join("demo.exe");
+        std::fs::write(&onefile, b"MZ").expect("写单文件");
+        assert_eq!(product_exe(&request, &onefile), Some(onefile));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
