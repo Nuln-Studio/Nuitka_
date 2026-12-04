@@ -105,6 +105,10 @@ pub(crate) struct Form {
     /// 内存不够时是否自动降级（省掉压缩、按可用内存压并行数）；关掉就完全按请求的参数来
     #[serde(default = "yes")]
     pub degrade: bool,
+    /// 路径含中文导致打包失败时，是否自动换到输出盘符下的纯英文工作区重试一次。
+    /// 默认关闭：这条路会把工程复制到别的目录，得用户自己点头。
+    #[serde(default)]
+    pub ascii_retry: bool,
     #[serde(default)]
     pub extra: String,
     /// 高级参数：目前只在命令行与配置文件里出现，GUI 表单不展示，但会原样带给打包
@@ -154,6 +158,7 @@ impl Default for Form {
             smoke: true,
             python_hint: true,
             degrade: true,
+            ascii_retry: false,
             extra: String::new(),
             plugins: Vec::new(),
             include_packages: Vec::new(),

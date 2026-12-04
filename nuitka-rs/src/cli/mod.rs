@@ -678,6 +678,7 @@ fn request_of(effective: &Effective) -> build::Request {
         download: form.download,
         smoke: form.smoke,
         degrade: form.degrade,
+        ascii_retry: form.ascii_retry,
         compiler: effective.compiler_kind.clone(),
         extra: form.extra.clone(),
         plugins: form.plugins.clone(),

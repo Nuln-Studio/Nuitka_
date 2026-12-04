@@ -26,6 +26,8 @@
     smoke: true,
     pythonHint: true,
     degrade: true,
+    // 中文路径导致失败时自动换纯英文工作区重试；默认关闭，在设置页打开
+    asciiRetry: false,
     extra: '',
     // 高级参数：没有单独的表单控件，但会被预设/导入带进来，并原样交给打包
     plugins: [],
@@ -919,6 +921,7 @@
       download: state.download,
       smoke: state.smoke,
       degrade: state.degrade,
+      ascii_retry: state.asciiRetry,
       compiler: state.compiler,
       extra: state.extra,
       plugins: state.plugins,
@@ -1036,6 +1039,7 @@
       smoke: state.smoke,
       python_hint: state.pythonHint,
       degrade: state.degrade,
+      ascii_retry: state.asciiRetry,
       extra: state.extra,
       plugins: state.plugins,
       include_packages: state.includePackages,
@@ -1075,6 +1079,7 @@
     state.smoke = form.smoke !== false;
     state.pythonHint = form.python_hint !== false;
     state.degrade = form.degrade !== false;
+    state.asciiRetry = form.ascii_retry === true;
     state.extra = form.extra || '';
     state.plugins = Array.isArray(form.plugins) ? form.plugins : [];
     state.includePackages = Array.isArray(form.include_packages) ? form.include_packages : [];
@@ -1100,6 +1105,7 @@
     $('optSmoke').checked = state.smoke;
     $('optPythonHint').checked = state.pythonHint;
     $('optDegrade').checked = state.degrade;
+    $('optAscii').checked = state.asciiRetry;
     paintSegment('modeSeg', state.mode);
     paintSegment('consoleSeg', state.console);
     update();
@@ -1305,6 +1311,7 @@
     request.download = form.download !== false;
     request.smoke = form.smoke !== false;
     request.degrade = form.degrade !== false;
+    request.ascii_retry = form.ascii_retry === true;
     request.extra = form.extra || '';
     request.plugins = form.plugins || [];
     request.include_packages = form.include_packages || [];
@@ -1470,6 +1477,7 @@
     $('optSmoke').checked = state.smoke;
     $('optPythonHint').checked = state.pythonHint;
     $('optDegrade').checked = state.degrade;
+    $('optAscii').checked = state.asciiRetry;
     $('settingsFiles').textContent = state.settingsPath ? '软件设置  ' + state.settingsPath : '';
     $('settingsFormPath').textContent = state.formPath ? '上次配置  ' + state.formPath : '';
   }
@@ -1628,7 +1636,16 @@
         $('openOut').classList.remove('hidden');
         $('buildAgain').classList.remove('hidden');
         const notices = result.notices || [];
-        if (notices.length) {
+        if (result.escaped_to) {
+          showModal(
+            '已换到纯英文目录重新打包',
+            notices.length
+              ? notices.join('\n')
+              : '路径里有中文，这次在 ' + result.escaped_to
+                + ' 里编译，产物已经放回原来的输出目录。',
+            'warn'
+          );
+        } else if (notices.length) {
           showModal('打包完成，但没有压缩', notices.join('\n'), 'warn');
         }
       } else {
@@ -1717,6 +1734,11 @@
     saveSwitches();
   });
 
+  $('optAscii').addEventListener('change', function (event) {
+    state.asciiRetry = event.target.checked;
+    saveSwitches();
+  });
+
   $('optPresets').addEventListener('change', function (event) {
     state.presetsEnabled = event.target.checked;
     persistSettings();
@@ -1763,6 +1785,7 @@
     state.smoke = true;
     state.pythonHint = true;
     state.degrade = true;
+    state.asciiRetry = false;
     $('appName').value = '';
     $('extraArgs').value = '';
     $('optProgress').checked = true;
@@ -1770,6 +1793,7 @@
     $('optSmoke').checked = true;
     $('optPythonHint').checked = true;
     $('optDegrade').checked = true;
+    $('optAscii').checked = false;
     Array.prototype.forEach.call($('modeSeg').children, function (child, index) {
       child.classList.toggle('on', index === 0);
     });

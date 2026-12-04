@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::python_discovery::PyVersion;
 use super::{log, toolchain};
@@ -116,6 +116,10 @@ pub(crate) struct Request {
     /// 以及撞上压缩 OOM 后再摘掉压缩重跑一次。关掉它，参数就完全照请求来，不多塞一个。
     #[serde(default = "yes")]
     pub degrade: bool,
+    /// 路径含中文导致失败时，在输出盘符下建纯英文工作区再试一次。
+    /// 默认关闭：这会把工程复制到另一个目录，得让用户自己决定要不要。
+    #[serde(default)]
+    pub ascii_retry: bool,
     /// "msvc" 或 "gcc"；不指定的话 Nuitka 会自己挑，往往挑错
     #[serde(default)]
     pub compiler: String,
@@ -167,6 +171,9 @@ pub(crate) struct Outcome {
     pub detail: String,
     /// Nuitka 自己降级 / 关掉某项能力时，翻成用户看得懂的一句话，界面据此弹窗。
     pub notices: Vec<String>,
+    /// 走了「纯英文工作区重试」时记下工作区路径，界面用它弹一句说明；没走就是空串
+    #[serde(default)]
+    pub escaped_to: String,
 }
 
 /// 只在日志里躺着的已知警告，命中就翻译成面向用户的一句话。
@@ -785,7 +792,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         notices.push(notice);
     }
 
-    let mut result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line)?;
+    let mut result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None)?;
 
     if result.cancelled {
         let seconds = started.elapsed().as_secs();
@@ -796,6 +803,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             seconds,
             detail: "已取消".to_string(),
             notices,
+            escaped_to: String::new(),
         });
     }
 
@@ -813,7 +821,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         retry.compiler = "gcc".to_string();
         args = arguments(&retry);
         on_line(&format!("[命令] {}", command_line(&retry)));
-        result = execute(&python, &args, Some(&gcc), &mut notices, &mut on_line)?;
+        result = execute(&python, &args, Some(&gcc), &mut notices, &mut on_line, None)?;
         if result.cancelled {
             let seconds = started.elapsed().as_secs();
             log::info(&format!("打包已取消（{seconds} 秒）"));
@@ -823,6 +831,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                 seconds,
                 detail: "已取消".to_string(),
                 notices,
+                escaped_to: String::new(),
             });
         }
     }
@@ -845,7 +854,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         if !notices.contains(&notice) {
             notices.push(notice);
         }
-        result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line)?;
+        result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None)?;
         if result.cancelled {
             let seconds = started.elapsed().as_secs();
             log::info(&format!("打包已取消（{seconds} 秒）"));
@@ -855,6 +864,38 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                 seconds,
                 detail: "已取消".to_string(),
                 notices,
+                escaped_to: String::new(),
+            });
+        }
+    }
+
+    // 路径里有中文时，MSVC / Nuitka 常在中途的 .obj、.pdb 上翻车。
+    // 开关打开就换到输出盘符下的纯英文工作区重跑一次，产物再放回原来的输出目录。
+    let mut escaped_to = String::new();
+    if !result.ok
+        && request.ascii_retry
+        && needs_ascii_escape(script, &out_dir, &std::env::temp_dir())
+        && let Some((retried, workspace)) = retry_in_ascii_workspace(
+            &python,
+            request,
+            &out_dir,
+            tool.as_ref(),
+            &mut notices,
+            &mut on_line,
+        )?
+    {
+        result = retried;
+        escaped_to = workspace;
+        if result.cancelled {
+            let seconds = started.elapsed().as_secs();
+            log::info(&format!("打包已取消（{seconds} 秒）"));
+            return Ok(Outcome {
+                ok: false,
+                target: String::new(),
+                seconds,
+                detail: "已取消".to_string(),
+                notices,
+                escaped_to,
             });
         }
     }
@@ -892,6 +933,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                     seconds,
                     detail,
                     notices,
+                    escaped_to,
                 });
             }
         }
@@ -905,6 +947,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             seconds,
             detail: format!("完成，用时 {seconds} 秒"),
             notices,
+            escaped_to,
         })
     } else {
         let detail = if result.ok {
@@ -919,8 +962,240 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             seconds,
             detail,
             notices,
+            escaped_to,
         })
     }
+}
+
+/* ---------------- 中文路径：换纯英文工作区重试 ---------------- */
+
+/// 工作区放在输出盘符下的这个文件夹里，名字固定，方便用户找和删。
+const ASCII_WORKSPACE_DIR: &str = "NuitkaBuild";
+/// 复制工程时的上限：太大就只复制入口脚本，别把几个 G 的素材搬来搬去。
+const COPY_MAX_FILES: usize = 20_000;
+const COPY_MAX_BYTES: u64 = 1_500_000_000;
+const COPY_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+/// 这些目录是工程里的垃圾/依赖副本，复制过去只会又慢又占地方。
+const COPY_SKIP_DIRS: &[&str] = &[
+    ".git",
+    ".hg",
+    ".svn",
+    ".idea",
+    ".vscode",
+    "__pycache__",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "site-packages",
+    "target",
+    "dist",
+    "build",
+];
+
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
+}
+
+fn has_cjk(text: &str) -> bool {
+    text.chars().any(is_cjk)
+}
+
+/// 三处都看：入口脚本、输出目录、系统临时目录。
+/// 临时目录这条最容易被忽略——中文用户名的机器上，Nuitka 的中间产物全落在那里。
+fn needs_ascii_escape(script: &Path, out_dir: &Path, temp: &Path) -> bool {
+    has_cjk(&script.to_string_lossy())
+        || has_cjk(&out_dir.to_string_lossy())
+        || has_cjk(&temp.to_string_lossy())
+}
+
+fn drive_root(path: &Path) -> Option<String> {
+    match path.components().next()? {
+        std::path::Component::Prefix(prefix) => {
+            Some(format!("{}\\", prefix.as_os_str().to_string_lossy()))
+        }
+        std::path::Component::RootDir => Some("\\".to_string()),
+        _ => None,
+    }
+}
+
+/// 工作区名只用 ASCII：盘符根目录 + NuitkaBuild + 脚本名（非 ASCII 换成 _）+ 时间戳。
+fn ascii_workspace(out_dir: &Path, script: &Path) -> Option<PathBuf> {
+    let root = drive_root(out_dir).or_else(|| drive_root(script))?;
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let stem = script
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_string())
+        .unwrap_or_default();
+    Some(
+        PathBuf::from(root)
+            .join(ASCII_WORKSPACE_DIR)
+            .join(format!("{}-{stamp}", ascii_slug(&stem))),
+    )
+}
+
+fn ascii_slug(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        if out.len() >= 24 {
+            break;
+        }
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    let trimmed = out.trim_matches('_');
+    if trimmed.is_empty() {
+        "app".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+#[derive(Default)]
+struct CopyBudget {
+    files: usize,
+    bytes: u64,
+}
+
+/// 把入口脚本所在的工程放进工作区。
+/// 只复制一个 .py 的话，`import helper` 这种同目录模块进来就找不到；
+/// 整目录复制又可能几个 G，所以按文件数/体积封顶，超了就停止继续拷。
+fn stage_project(script: &Path, workspace: &Path) -> Result<PathBuf, String> {
+    let root = workspace.join("src");
+    std::fs::create_dir_all(&root).map_err(|error| format!("建工作区失败：{error}"))?;
+    let name = script
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .ok_or_else(|| "入口脚本没有文件名".to_string())?;
+    let copied = root.join(&name);
+    std::fs::copy(script, &copied).map_err(|error| format!("复制脚本失败：{error}"))?;
+
+    if let Some(parent) = script.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        let mut budget = CopyBudget::default();
+        if let Err(error) = copy_tree(parent, &root, &mut budget) {
+            return Err(format!("复制工程失败：{error}"));
+        }
+    }
+    Ok(copied)
+}
+
+fn copy_tree(from: &Path, to: &Path, budget: &mut CopyBudget) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(from)? {
+        if budget.files >= COPY_MAX_FILES || budget.bytes >= COPY_MAX_BYTES {
+            return Ok(());
+        }
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if path.is_dir() {
+            if COPY_SKIP_DIRS.iter().any(|skip| skip.eq_ignore_ascii_case(&name)) {
+                continue;
+            }
+            let next = to.join(&name);
+            std::fs::create_dir_all(&next)?;
+            copy_tree(&path, &next, budget)?;
+        } else if path.is_file() {
+            let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+            if size > COPY_MAX_FILE_BYTES {
+                continue;
+            }
+            budget.files += 1;
+            budget.bytes = budget.bytes.saturating_add(size);
+            std::fs::copy(&path, to.join(&name))?;
+        }
+    }
+    Ok(())
+}
+
+fn move_entry(from: &Path, to: &Path) -> Result<(), String> {
+    if !from.exists() {
+        return Err(format!("产物不存在：{}", from.display()));
+    }
+    if to.exists() {
+        if to.is_dir() {
+            std::fs::remove_dir_all(to).map_err(|error| format!("清掉旧产物失败：{error}"))?;
+        } else {
+            std::fs::remove_file(to).map_err(|error| format!("清掉旧产物失败：{error}"))?;
+        }
+    }
+    std::fs::rename(from, to).map_err(|error| format!("移动产物失败：{error}"))
+}
+
+/// 在工作区里把工程重跑一遍。成功时把产物挪回用户原来的输出目录。
+fn retry_in_ascii_workspace(
+    python: &Path,
+    request: &Request,
+    out_dir: &Path,
+    tool: Option<&toolchain::Toolchain>,
+    notices: &mut Vec<String>,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<Option<(RunResult, String)>, String> {
+    let script = Path::new(request.script.trim());
+    let Some(workspace) = ascii_workspace(out_dir, script) else {
+        on_line("[重试] 找不到输出目录所在的盘符，建不了纯英文工作区");
+        return Ok(None);
+    };
+    let out = workspace.join("out");
+    let tmp = workspace.join("tmp");
+    if let Err(error) = std::fs::create_dir_all(&out).and_then(|_| std::fs::create_dir_all(&tmp)) {
+        on_line(&format!("[重试] 工作区建不起来：{error}"));
+        return Ok(None);
+    }
+    let copied = match stage_project(script, &workspace) {
+        Ok(path) => path,
+        Err(error) => {
+            on_line(&format!("[重试] {error}"));
+            return Ok(None);
+        }
+    };
+
+    let mut retry = request.clone();
+    retry.script = copied.display().to_string();
+    retry.out_dir = out.display().to_string();
+    if clean(&request.name).is_none() {
+        retry.name = script
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().to_string())
+            .unwrap_or_default();
+    }
+    on_line(&format!(
+        "[重试] 路径里有中文，换到纯英文工作区重新打包：{}",
+        workspace.display()
+    ));
+    on_line(&format!("[命令] {}", command_line(&retry)));
+    log::info(&format!("路径含中文，改用工作区 {} 重试", workspace.display()));
+
+    let retry_args = arguments(&retry);
+    let mut result = execute(python, &retry_args, tool, notices, on_line, Some(&tmp))?;
+    if result.ok
+        && let (Some(produced), Some(final_path)) =
+            (target_of(&retry, &out), target_of(&retry, out_dir))
+    {
+        match move_entry(&produced, &final_path) {
+            Ok(()) => on_line(&format!("[重试] 产物已放回 {}", final_path.display())),
+            Err(error) => {
+                let detail = format!("{error}。产物在工作区里：{}", produced.display());
+                on_line(&format!("[重试] {detail}"));
+                result.ok = false;
+                result.failure = detail;
+            }
+        }
+    }
+
+    let note = format!(
+        "这次的文件路径含中文，已经在纯英文工作区里编译：{}。产物放回原输出目录，工作区可以手动删除。",
+        workspace.display()
+    );
+    if !notices.iter().any(|item| item == &note) {
+        notices.push(note);
+    }
+    Ok(Some((result, workspace.display().to_string())))
 }
 
 /// 起一个 Nuitka 进程，把输出逐行吐出去。
@@ -930,6 +1205,7 @@ fn execute(
     tool: Option<&toolchain::Toolchain>,
     notices: &mut Vec<String>,
     on_line: &mut dyn FnMut(&str),
+    temp_dir: Option<&Path>,
 ) -> Result<RunResult, String> {
     let mut command = crate::util::command(python);
     command
@@ -939,6 +1215,11 @@ fn execute(
         .stderr(Stdio::piped())
         // 输出统一成 UTF-8：否则中文路径会以 GBK 吐出来，界面变乱码
         .env("PYTHONIOENCODING", "utf-8");
+    if let Some(temp) = temp_dir {
+        // 中文用户名下 %TEMP% 本身就带中文，Nuitka 的中间产物全落在那儿。
+        // 走纯英文工作区时，临时目录也跟着搬进去，否则只换源码目录还是白搭。
+        command.env("TMP", temp).env("TEMP", temp);
+    }
     if let Some(tool) = tool {
         tool.apply(&mut command);
     }
@@ -1080,6 +1361,7 @@ mod tests {
             download: true,
             smoke: false,
             degrade: true,
+            ascii_retry: false,
             compiler: "msvc:14.50".to_string(),
             extra: "--follow-imports".to_string(),
             plugins: Vec::new(),
@@ -1565,6 +1847,7 @@ which among other things depends on it.";
                     .unwrap()
                     .to_string(),
             ],
+            escaped_to: String::new(),
         };
         let text = serde_json::to_string(&outcome).expect("序列化");
         assert!(text.contains("\"notices\""));
@@ -1676,5 +1959,73 @@ which among other things depends on it.";
         println!("结果：{outcome:?}");
         assert!(outcome.ok, "{}", outcome.detail);
         assert!(Path::new(&outcome.target).is_file(), "产物不存在");
+    }
+
+    #[test]
+    fn ascii_slug_keeps_only_ascii() {
+        assert_eq!(ascii_slug("main"), "main");
+        assert_eq!(ascii_slug("我的脚本"), "app");
+        assert_eq!(ascii_slug("我的 script"), "script");
+        assert_eq!(ascii_slug("a/b:c*d"), "a_b_c_d");
+        assert_eq!(ascii_slug(""), "app");
+    }
+
+    #[test]
+    fn chinese_paths_anywhere_trigger_the_escape() {
+        // 脚本路径中文
+        assert!(needs_ascii_escape(
+            Path::new(r"D:\项目\main.py"),
+            Path::new(r"D:\out"),
+            Path::new(r"C:\Temp"),
+        ));
+        // 输出目录中文
+        assert!(needs_ascii_escape(
+            Path::new(r"D:\work\main.py"),
+            Path::new(r"D:\输出"),
+            Path::new(r"C:\Temp"),
+        ));
+        // 中文用户名：临时目录本身带中文，也算
+        assert!(needs_ascii_escape(
+            Path::new(r"D:\work\main.py"),
+            Path::new(r"D:\out"),
+            Path::new(r"C:\Users\张三\AppData\Local\Temp"),
+        ));
+        assert!(!needs_ascii_escape(
+            Path::new(r"D:\work\main.py"),
+            Path::new(r"D:\out"),
+            Path::new(r"C:\Temp"),
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn workspace_lands_on_the_output_drive_with_ascii_name() {
+        let workspace = ascii_workspace(Path::new(r"D:\out"), Path::new(r"D:\项目\main.py"))
+            .expect("应该能算出工作区");
+        let text = workspace.to_string_lossy();
+        assert!(text.starts_with(r"D:\NuitkaBuild\"), "{text}");
+        assert!(!has_cjk(&text), "{text}");
+        assert_eq!(drive_root(Path::new(r"E:\a\b")), Some(r"E:\".to_string()));
+    }
+
+    #[test]
+    fn staging_copies_sibling_sources_and_skips_junk() {
+        let root = std::env::temp_dir().join(format!("nuitka-stage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let project = root.join("proj");
+        std::fs::create_dir_all(project.join("sub")).expect("建目录");
+        std::fs::create_dir_all(project.join("__pycache__")).expect("建缓存目录");
+        std::fs::write(project.join("main.py"), "import helper").expect("写 main");
+        std::fs::write(project.join("helper.py"), "x = 1").expect("写 helper");
+        std::fs::write(project.join("sub/data.json"), "{}").expect("写数据");
+        std::fs::write(project.join("__pycache__/main.pyc"), "x").expect("写缓存");
+
+        let workspace = root.join("ws");
+        let copied = stage_project(&project.join("main.py"), &workspace).expect("复制工程");
+        assert!(copied.is_file());
+        assert!(workspace.join("src/helper.py").is_file());
+        assert!(workspace.join("src/sub/data.json").is_file());
+        assert!(!workspace.join("src/__pycache__").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
