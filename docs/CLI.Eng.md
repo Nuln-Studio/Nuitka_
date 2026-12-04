@@ -133,8 +133,8 @@ Advanced options (repeatable ones can be given multiple times; saved into config
 | `--plugin <name>` | enable a Nuitka plugin (`pyside6` / `pyqt6` / `tk-inter` …) |
 | `--include-package <name>` | force-include a package |
 | `--include-module <name>` | force-include a module |
-| `--include-data-dir <src=dest>` | bundle a directory |
-| `--include-data-file <src=dest>` | bundle a single file |
+| `--include-data-dir <src=dest>` | bundle a directory; a relative source is resolved against the script folder, and a bare name (`UI`) means `UI=UI` |
+| `--include-data-file <src=dest>` | bundle a single file; same resolution rules |
 | `--uac-admin` | request administrator privileges |
 | `--uac-uiaccess` | request UI accessibility privileges |
 | `--company <name>` | company name in file properties |
@@ -147,7 +147,7 @@ Advanced options (repeatable ones can be given multiple times; saved into config
 | `--lto` / `--no-lto` | link-time optimization switch |
 
 All of them are stored by `--saveConfig` and read back by `--useConfig` / `--preset`.
-The GUI form does not expose them, but they are passed through when imported from a config or preset.
+The GUI form only exposes data directories/files (the "附加数据" group); everything else (plugins, packages, UAC, version info) passes through when imported from a config or preset.
 
 A path passed to `--compiler` (VS root, winlibs directory, `cl.exe`) is translated into the
 actual backend; `msvc:14.50` is forwarded to Nuitka's `--msvc=` verbatim, which works around
@@ -165,7 +165,7 @@ JSON shapes:
 
 - `--scan --json`: `{ tool, schema, status, report, pythons, nuitka, msvc, gcc }`, `schema` is `1`.
 - `--check --json`: the environment status object.
-- `--build --json`: `{ ok, exit, target, seconds, detail, notices }`.
+- `--build --json`: `{ ok, exit, target, seconds, detail, notices, escaped_to }`; `escaped_to` is the workspace path when the ASCII retry ran, otherwise empty.
 - `--useConfig --json`: the effective config in the same shape as the file.
 
 ## Config file
@@ -189,6 +189,9 @@ It is the **same format** the GUI uses for "export / import", so the two are int
     "smoke": true,
     "python_hint": true,
     "degrade": true,
+    "ascii_retry": false,
+    "include_data_dirs": [],
+    "include_data_files": [],
     "extra": ""
   },
   "python": "C:\\Users\\me\\AppData\\Local\\Nuitka++\\python\\3.12\\python.exe",
@@ -204,6 +207,8 @@ It is the **same format** the GUI uses for "export / import", so the two are int
 | `form.mode` | `onefile` or `standalone` |
 | `form.console` | `force` (visible) or `disable` (hidden) |
 | `form.smoke` / `degrade` / `download` | the three `--no-*` switches |
+| `form.ascii_retry` | retry in an all-ASCII workspace after a CJK-path failure; `false` by default, config/preset only (no CLI flag yet) |
+| `form.include_data_dirs` / `form.include_data_files` | data to bundle, one `src=dest` per entry (maps to `--include-data-dir` / `--include-data-file`) |
 | `python` / `compiler` | absolute paths; empty means auto-detect |
 
 Rules:

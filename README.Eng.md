@@ -44,9 +44,12 @@ No need to memorize flags: pick a script, pick an output directory, hit Start (m
 
 - **Environment self-check**: detects Python / Nuitka / MSVC / winlibs gcc and fills in whatever is missing (downloads portable Python, installs Nuitka from a mirror, triggers a winlibs download, or performs an unattended MSVC install)
 - **Real compile verification**: after setup, it actually compiles and runs a hello program. Only a successful run counts as "Excellent"; a version check alone is at best "Pending verification"
-- **One-click build**: single-file exe or standalone directory, with support for custom icon, console window toggle, and extra arguments
+- **One-click build**: single-file exe or standalone directory, with custom icon, console-window toggle, extra arguments, and data files/directories (qss / config / asset folders)
 - **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
+- **Post-build smoke run**: launches the product once; missing modules or an instant crash are reported with the reason instead of "build succeeded but double-click does nothing"
 - **Progress, not log spam**: during the build you get a progress ring plus stage text; errors surface in a dialog with the reason, and full output goes to `nuitka-rs.log` next to the executable
+- **Chinese-path rescue**: when a build fails and the script / output / temp path contains CJK, you can enable "retry in an all-ASCII workspace" in Settings (off by default, workspace cleaned up afterwards)
+- **People's Feedback**: a built-in feedback page that attaches a sanitised environment/log snapshot and submits it to the studio; entry lives on the About page
 
 On first launch it runs an environment check and only lets you in if you pass:
 
@@ -94,7 +97,7 @@ that will run.
 ```bash
 cd nuitka-rs
 cargo build          # or: cargo run
-cargo test           # unit tests
+cargo test --lib     # unit tests
 ```
 
 The build output directory is set to `D:/cargo-target/nuitka-rs` in [`nuitka-rs/.cargo/config.toml`](nuitka-rs/.cargo/config.toml). Remember to change that line on a new machine, or set `CARGO_TARGET_DIR` in your IDE.
@@ -112,7 +115,9 @@ nuitka-rs/
 ├── src/nuitka/       # core: component set + environment setup + build execution
 ├── src/ui/           # shell: Tauri commands and frontend
 │   └── web/          # index.html / style.css / app.js
-├── icons/            # app icons (currently unused: licensing to be settled, see bundle.icon in tauri.conf.json)
+├── icons/            # app icons (self-drawn placeholders, referenced by tauri.conf.json)
+├── presets/          # built-in build presets (JSON)
+├── server/           # feedback receiver: Cloudflare Pages Functions / Worker
 └── capabilities/     # window permissions
 ```
 
@@ -130,6 +135,8 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [scangcc.md](nuitka-rs/src/nuitka/scangcc/scangcc.md) | gcc / winlibs discovery and PATH conflict detection |
 | [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md) | Contributing guide: branch names, commits, quality gates, code conventions |
 | [docs/CLI.Eng.md](docs/CLI.Eng.md) | CLI flags, config format, exit codes, batch examples |
+| [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
+| [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |
 
 ## Design trade-offs
@@ -141,6 +148,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 
 ## Known limitations
 
+- In one-file mode, resources read via relative paths (qss / config / assets) must be located through `__file__`: data is extracted to a temp directory at runtime and the packer does not change the process CWD. Use standalone mode if you don't want to touch the code
 - After MSVC finishes installing, the app (sometimes the whole system) has to be restarted before the new toolset gets picked up — there's no automatic re-check
 - If your VS version is newer than Nuitka's known list, detection may fail; pin the version with the `NUITKA_RS_MSVC=14.50` environment variable
 - No dark/light theme toggle yet — light only (maybe someday)

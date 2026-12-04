@@ -47,9 +47,12 @@
 
 - **环境自检**：找 Python / Nuitka / MSVC / winlibs gcc，缺什么补什么（下载便携 Python、镜像源装 Nuitka、触发 winlibs 下载或者无人值守安装MSVC）
 - **真编译验证**：准备完会真编一个 hello 程序并运行它，跑通才算「优秀」，只看版本号最多算「待验证」
-- **一键打包**：单文件 exe 或单目录，支持程序图标、控制台窗口开关、附加参数
+- **一键打包**：单文件 exe 或单目录，支持程序图标、控制台窗口开关、附加参数、附加数据（qss / 配置 / 资源目录）
 - **打包预设**：控制台 / PySide6 / PyQt6 / Tkinter / Pygame / 调试构建各一套，JSON 存在 exe 同目录，可自己改、可重置
+- **打包后自检**：真跑一次产物，缺包或一启动就崩会当场报原因，不再「打包成功但双击没反应」
 - **只给进度，不刷日志**：打包时是进度环 + 阶段文字，出错弹窗给原因；完整输出在程序目录的 `nuitka-rs.log`
+- **中文路径救援**：打包失败且脚本/输出/临时目录含中文时，可在设置里打开「自动换纯英文工作区重试」（默认关闭，结束自动清理）
+- **人民的意见**：内置反馈页，附带脱敏后的环境与日志，直接提交到工坊；入口在「关于」页
 
 首次启动先做一轮环境检查，够格才放你进去：
 
@@ -94,7 +97,7 @@ nuitka-rs.exe --check
 ```bash
 cd nuitka-rs
 cargo build          # 或 cargo run
-cargo test           # 单元测试
+cargo test --lib     # 单元测试
 ```
 
 构建产物目录在 [`nuitka-rs/.cargo/config.toml`](nuitka-rs/.cargo/config.toml) 里指向 `D:/cargo-target/nuitka-rs`，换机器记得改这一行，或者在 IDE 里设 `CARGO_TARGET_DIR`。
@@ -112,7 +115,9 @@ nuitka-rs/
 ├── src/nuitka/       # 内核：组件集 + 准备环境 + 打包执行
 ├── src/ui/           # 外壳：Tauri 命令与前端
 │   └── web/          # index.html / style.css / app.js
-├── icons/            # 应用图标（暂时未启用：版权待定，见 tauri.conf.json 的 bundle.icon）
+├── icons/            # 应用图标（自绘占位图标，tauri.conf.json 已引用）
+├── presets/          # 内置打包预设（JSON）
+├── server/           # 反馈接收端：Cloudflare Pages Functions / Worker
 └── capabilities/     # 窗口权限
 ```
 
@@ -130,6 +135,8 @@ nuitka-rs/
 | [scangcc.md](nuitka-rs/src/nuitka/scangcc/scangcc.md) | gcc / winlibs 探测与 PATH 冲突判定 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 贡献指南：分支命名、提交规范、质量门、代码约定 |
 | [docs/CLI.md](docs/CLI.md) | 命令行参数、配置文件格式、退出码与批量示例 |
+| [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | 反馈接收端：Pages Functions、KV、邮件通知与管理页 |
+| [docs/改进计划.md](docs/改进计划.md) | 待修 Bug、小功能清单与质量门 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 行为准则 |
 
 ## 一些实现上的取舍
@@ -141,6 +148,7 @@ nuitka-rs/
 
 ## 已知限制
 
+- 单文件模式下，脚本里用相对路径读的 qss / 配置 / 资源要按 `__file__` 定位：数据运行时解压到临时目录，打包器不会改进程的当前目录；不想改代码就用单目录
 - MSVC 装完后要重启程序（有时要重启系统）才能扫到新工具集，没有自动复检
 - VS 版本比 Nuitka 已知列表还新时可能识别失败，可用环境变量 `NUITKA_RS_MSVC=14.50` 钉死版本
 - 界面暂无深色/浅色切换，只有浅色（以后会做吧）

@@ -27,8 +27,8 @@ Same source as the "Build" section in the README. All of these must pass before 
 | Command | Where | Requirement |
 | --- | --- | --- |
 | `cargo build` | `nuitka-rs/` | No errors, no new warnings |
-| `cargo test --lib` | `nuitka-rs/` | All green (115 as of now) |
-| `cargo clippy --lib` | `nuitka-rs/` | **No new warnings.** Four older lints are still being cleaned up — don't feel obliged to sweep them unless that's exactly what you came for |
+| `cargo test --lib` | `nuitka-rs/` | All green (176 as of now) |
+| `cargo clippy --all-targets -- -D warnings` | `nuitka-rs/` | Must be clean (CI runs the same) |
 | `node --check src/ui/web/app.js` | `nuitka-rs/` | Required if you touched the frontend |
 
 Tests that actually compile an exe are skipped by default. Run them once your local environment is complete:

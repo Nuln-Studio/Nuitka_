@@ -128,8 +128,8 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
 | `--plugin <名字>` | 启用 Nuitka 插件（`pyside6` / `pyqt6` / `tk-inter` …） |
 | `--include-package <包>` | 强制包含某个包 |
 | `--include-module <模块>` | 强制包含某个模块 |
-| `--include-data-dir <源=目标>` | 把整个目录打进产物 |
-| `--include-data-file <源=目标>` | 把单个文件打进产物 |
+| `--include-data-dir <源=目标>` | 把整个目录打进产物；相对源路径按脚本目录解析，只写名字（`UI`）等于 `UI=UI` |
+| `--include-data-file <源=目标>` | 把单个文件打进产物；规则同上 |
 | `--uac-admin` | 启动时请求管理员权限 |
 | `--uac-uiaccess` | 请求 UI 辅助功能权限 |
 | `--company <名称>` | 文件属性里的公司名 |
@@ -141,8 +141,8 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
 | `--no-compression` | 单文件模式强制不压缩 |
 | `--lto` / `--no-lto` | 链接时优化开关 |
 
-这些都会写进 `--saveConfig` 生成的配置，`--useConfig` / `--preset` 读回来继续用；
-图形界面表单不展示它们，但从配置/预设导入时会原样带给打包。
+这些都会写进 `--saveConfig` 生成的配置，`--useConfig` / `--preset` 读回来继续用。
+图形界面表单只直接展示「附加数据」里的数据目录/文件，其余（插件、包、UAC、版本信息等）从配置/预设导入时会原样带给打包。
 
 `--compiler` 里的路径（VS 安装根、winlibs 目录、`cl.exe`）会被翻译成实际要用的后端；
 `msvc:14.50` 这种写法会原样传给 Nuitka 的 `--msvc=`，用来绕开「版本太新认不出」的问题。
@@ -159,7 +159,7 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
 
 - `--scan --json`：`{ tool, schema, status, report, pythons, nuitka, msvc, gcc }`，`schema` 目前是 `1`。
 - `--check --json`：环境状态对象（同 `status` 字段）。
-- `--build --json`：`{ ok, exit, target, seconds, detail, notices }`。
+- `--build --json`：`{ ok, exit, target, seconds, detail, notices, escaped_to }`；`escaped_to` 是走了纯英文工作区时的路径，没走就是空串。
 - `--useConfig --json`：规范化后的配置（和配置文件同格式）。
 
 ## 配置文件
@@ -183,6 +183,9 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
     "smoke": true,
     "python_hint": true,
     "degrade": true,
+    "ascii_retry": false,
+    "include_data_dirs": [],
+    "include_data_files": [],
     "extra": ""
   },
   "python": "C:\\Users\\me\\AppData\\Local\\Nuitka++\\python\\3.12\\python.exe",
@@ -199,6 +202,8 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
 | `form.mode` | `onefile` 或 `standalone` |
 | `form.console` | `force`（显示控制台）或 `disable`（隐藏） |
 | `form.smoke` / `degrade` / `download` | 对应三个 `--no-*` 开关，`true` 为开启 |
+| `form.ascii_retry` | 中文路径失败后自动换纯英文工作区重试；默认 `false`，目前只能从配置/预设带进来，没有对应命令行开关 |
+| `form.include_data_dirs` / `form.include_data_files` | 附加数据，每项一条 `源=目标`，对应 `--include-data-dir` / `--include-data-file` |
 | `python` / `compiler` | 解释器和编译器的绝对路径；空表示自动检测 |
 
 规则：

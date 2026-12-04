@@ -36,8 +36,8 @@
 | 命令                               | 在哪跑          | 要求                                               |
 | -------------------------------- | ------------ | ------------------------------------------------ |
 | `cargo build`                    | `nuitka-rs/` | 无 error，不新增 warning                              |
-| `cargo test --lib`               | `nuitka-rs/` | 全过（当前 115 个）                                     |
-| `cargo clippy --lib`             | `nuitka-rs/` | **不新增告警**。仓库里现存 4 处旧 lint 还在清，不用你顺手全改，除非你就是来清它们的 |
+| `cargo test --lib`               | `nuitka-rs/` | 全过（当前 176 个）                                     |
+| `cargo clippy --all-targets -- -D warnings` | `nuitka-rs/` | 必须全绿（CI 也跑这一条） |
 | `node --check src/ui/web/app.js` | `nuitka-rs/` | 动了前端就必须跑                                         |
 
 要真编出 exe 的测试默认跳过，本机环境齐全时再跑：

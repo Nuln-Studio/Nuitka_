@@ -12,10 +12,10 @@
 | --- | --- | --- |
 | `cargo build` | | |
 | `cargo test --lib` | | |
-| `cargo clippy --lib` | | |
+| `cargo clippy --all-targets -- -D warnings` | | |
 | `node --check src/ui/web/app.js` | | |
 
-> 动了前端才需要最后一行。clippy 的要求是**不新增告警**，现存那 4 处旧 lint 不用顺手全清。
+> 动了前端才需要最后一行。clippy 现在要求**全绿**（`-D warnings`），CI 跑的是同一条。
 
 ## Checklist
 
@@ -25,7 +25,7 @@
 - [ ] 注释只解释「为什么」，没有复述「做了什么」的废话
 - [ ] 没有提交 `target/`、`nuitka-rs.log`、`settings.json`、`.tmp-verify/`
 - [ ] 界面改动附了前后截图（放在 `docs/screenshots/`）
-- [ ] 没有把不相关的格式化和旧 lint 顺手混进来
+- [ ] 没有把不相关的格式化混进来
 
 ## 界面改动截图
 
