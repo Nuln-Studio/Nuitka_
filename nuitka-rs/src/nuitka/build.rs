@@ -405,6 +405,8 @@ enum Smoke {
     Started,
     /// 一启动就死在缺包上
     Missing(Vec<String>),
+    /// 一启动就抛异常退出：不是缺包，但同样跑不起来
+    Crashed { code: i32, detail: String },
 }
 
 /// 真跑一次产物。这是唯一能抓「动态导入缺包」的手段：
@@ -458,15 +460,51 @@ fn smoke_run(target: &str) -> Result<Smoke, String> {
     match status {
         Some(finished) if !finished.success() => {
             let modules = missing_modules(&text);
-            if modules.is_empty() {
-                // 退出了但看不出缺包：可能是需要命令行参数、或者缺少非 Python 运行库，
-                // 这种情况不该把一次成功的编译判成失败
-                Ok(Smoke::Started)
-            } else {
+            if !modules.is_empty() {
                 Ok(Smoke::Missing(modules))
+            } else if let Some(detail) = crash_detail(&text) {
+                // 不是缺包，但带 traceback 退出：GUI 关了控制台，用户只会看到「双击没反应」，
+                // 不能把这种当成启动成功
+                Ok(Smoke::Crashed {
+                    code: finished.code().unwrap_or(-1),
+                    detail,
+                })
+            } else {
+                // 退出了但看不出崩在哪：可能是需要命令行参数，也可能是缺非 Python 运行库。
+                // 这种情况不判失败，免得误伤参数驱动的程序。
+                Ok(Smoke::Started)
             }
         }
         _ => Ok(Smoke::Started),
+    }
+}
+
+/// 从产物输出里找「Python 抛了没接住的异常」的证据，取最后一行当摘要。
+///
+/// 缺包已经由 `missing_modules` 单独处理；这里兜的是 `FileNotFoundError`、
+/// `RuntimeError` 这类同样让人「双击没反应」的崩溃。
+fn crash_detail(text: &str) -> Option<String> {
+    let mut traceback = false;
+    let mut last: Option<&str> = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("Traceback (most recent call last)") {
+            traceback = true;
+            continue;
+        }
+        // 栈帧的两行（File "...", line N / 源码回显）不是摘要，跳过
+        if trimmed.starts_with("File \"") || trimmed.starts_with("    ") {
+            continue;
+        }
+        last = Some(trimmed);
+    }
+    if traceback {
+        last.map(str::to_string)
+    } else {
+        None
     }
 }
 
@@ -936,6 +974,24 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                     escaped_to,
                 });
             }
+            Smoke::Crashed { code, detail } => {
+                // 编译通过、但一启动就抛异常：最多见的不是代码错，而是数据文件没带上
+                // （脚本里用相对路径读 UI/qss/配置），GUI 关了控制台，用户只看到「双击没反应」。
+                let message = format!(
+                    "打包完成，但产物一启动就退出了（退出码 {code}）：{detail}\n\
+常见原因是数据文件没带上：脚本里用相对路径读的 qss、配置、资源目录要加进「包含数据目录 / 文件」，\
+打包后它们才会跟产物放在一起。\n完整输出见程序目录的 nuitka-rs.log。"
+                );
+                log::error(&format!("产物试运行崩溃：{detail}（退出码 {code}）"));
+                return Ok(Outcome {
+                    ok: false,
+                    target,
+                    seconds,
+                    detail: message,
+                    notices,
+                    escaped_to,
+                });
+            }
         }
     }
 
@@ -1191,14 +1247,52 @@ fn retry_in_ascii_workspace(
         }
     }
 
-    let note = format!(
-        "这次的文件路径含中文，已经在纯英文工作区里编译：{}。产物放回原输出目录，工作区可以手动删除。",
-        workspace.display()
-    );
+    // 产物已经挪走，剩下的只是编译中间件：收工就把工作区删掉，别让它在盘里越攒越多。
+    // 删不掉通常是有文件被占用（刚被取消的任务、杀软还在扫），这时把路径还给用户。
+    let cleaned = match cleanup_workspace(&workspace) {
+        Ok(()) => {
+            on_line(&format!("[清理] 已删除纯英文工作区 {}", workspace.display()));
+            true
+        }
+        Err(error) => {
+            on_line(&format!("[清理] 工作区没删干净：{error}"));
+            false
+        }
+    };
+
+    let note = match (result.ok, cleaned) {
+        (true, true) => "这次的文件路径含中文，已经在纯英文工作区里编译；产物已放回原输出目录，工作区已自动清理。".to_string(),
+        (true, false) => format!(
+            "这次的文件路径含中文，已经在纯英文工作区里编译；产物已放回原输出目录，\
+但工作区没删干净：{}（有文件被占用，可以稍后手动删除）。",
+            workspace.display()
+        ),
+        (false, true) => "这次的文件路径含中文，已经在纯英文工作区里编译，重试仍然失败；\
+工作区已自动清理，完整日志在程序目录的 nuitka-rs.log。"
+            .to_string(),
+        (false, false) => format!(
+            "这次的文件路径含中文，已经在纯英文工作区里编译，重试仍然失败；\
+工作区留在 {}，确认没有进程占用后可手动删除。",
+            workspace.display()
+        ),
+    };
     if !notices.iter().any(|item| item == &note) {
         notices.push(note);
     }
     Ok(Some((result, workspace.display().to_string())))
+}
+
+/// 删掉工作区；`NuitkaBuild` 父目录空着也一起收掉。
+fn cleanup_workspace(workspace: &Path) -> Result<(), String> {
+    if !workspace.exists() {
+        return Ok(());
+    }
+    std::fs::remove_dir_all(workspace).map_err(|error| error.to_string())?;
+    if let Some(parent) = workspace.parent() {
+        // 非空说明还有别的任务在工作，删不掉就留着
+        let _ = std::fs::remove_dir(parent);
+    }
+    Ok(())
 }
 
 /// 起一个 Nuitka 进程，把输出逐行吐出去。
@@ -1520,6 +1614,23 @@ ModuleNotFoundError: No module named 'yaml.safe_load'\n";
         assert_eq!(missing_modules(text), vec!["yaml".to_string()]);
         assert!(missing_modules("启动主程序失败：No module named 'requests'").contains(&"requests".to_string()));
         assert!(missing_modules("一切正常，服务已启动").is_empty());
+    }
+
+    /// 不是缺包、但一启动就抛异常，也要能说清原因；不然 GUI 关了控制台只剩「双击没反应」。
+    #[test]
+    fn crash_output_is_turned_into_a_readable_reason() {
+        let text = "Traceback (most recent call last):\n\
+  File \"StartInGUI.py\", line 49, in <module>\n\
+    with open(\"UI/Style1.qss\", \"r\", encoding=\"utf-8\") as f:\n\
+FileNotFoundError: [Errno 2] No such file or directory: 'UI/Style1.qss'\n";
+        assert_eq!(
+            crash_detail(text).as_deref(),
+            Some("FileNotFoundError: [Errno 2] No such file or directory: 'UI/Style1.qss'")
+        );
+        // 没有 traceback 的普通输出不算崩溃
+        assert_eq!(crash_detail("服务已启动，等待连接"), None);
+        // 缺包已经由 missing_modules 认领，这里不再重复判定也没关系，但不能误判成正常
+        assert!(missing_modules(text).is_empty());
     }
 
     #[test]
@@ -2029,6 +2140,22 @@ which among other things depends on it.";
         assert!(workspace.join("src/helper.py").is_file());
         assert!(workspace.join("src/sub/data.json").is_file());
         assert!(!workspace.join("src/__pycache__").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_removes_workspace_and_empty_parent() {
+        let root = std::env::temp_dir().join(format!("nuitka-cleanup-{}", std::process::id()));
+        let workspace = root.join(ASCII_WORKSPACE_DIR).join("demo-1");
+        std::fs::create_dir_all(workspace.join("src")).expect("建工作区");
+        std::fs::write(workspace.join("src/main.py"), "print(1)").expect("写文件");
+
+        cleanup_workspace(&workspace).expect("清理");
+        assert!(!workspace.exists());
+        assert!(!root.join(ASCII_WORKSPACE_DIR).exists(), "空的父目录也该收掉");
+
+        // 已经不在了再调一次也不该报错
+        cleanup_workspace(&workspace).expect("重复清理");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
