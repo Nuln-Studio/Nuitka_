@@ -994,6 +994,8 @@ const COPY_SKIP_DIRS: &[&str] = &[
     "target",
     "dist",
     "build",
+    // 我们自己建的工作区，别在「脚本就在盘符根目录」这种场景下把它自己拷进去
+    ASCII_WORKSPACE_DIR,
 ];
 
 fn is_cjk(c: char) -> bool {
@@ -1076,7 +1078,8 @@ fn stage_project(script: &Path, workspace: &Path) -> Result<PathBuf, String> {
     let copied = root.join(&name);
     std::fs::copy(script, &copied).map_err(|error| format!("复制脚本失败：{error}"))?;
 
-    if let Some(parent) = script.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+    // 脚本就在盘符根目录时，往上一级是整块硬盘：只复制入口脚本，别把 D:\ 搬进工作区
+    if let Some(parent) = script.parent().filter(|parent| parent.parent().is_some()) {
         let mut budget = CopyBudget::default();
         if let Err(error) = copy_tree(parent, &root, &mut budget) {
             return Err(format!("复制工程失败：{error}"));
