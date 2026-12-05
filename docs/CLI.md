@@ -71,21 +71,7 @@ nuitka-rs.exe --check
 
 ## 快速上手
 
-```powershell
-# 1. 单文件 + 隐藏控制台
-nuitka-rs.exe --build app.py --onefile --windowed --out dist
-
-# 2. 先存一份配置，之后反复用
-nuitka-rs.exe --build app.py --out dist --onefile --saveConfig 打包配置.json
-
-# 3. 批量：同一份配置，换脚本就行
-foreach ($tool in Get-ChildItem tools\*.py) {
-    nuitka-rs.exe --useConfig 打包配置.json --build $tool.FullName --out dist
-}
-
-# 4. 只看看会执行什么命令，不真的打包
-nuitka-rs.exe --useConfig 打包配置.json --preview
-```
+[快速上手](CLI详细上手说明.md)
 
 ## 命令
 
@@ -120,6 +106,7 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
 | `--no-smoke` | — | 开启试运行 | 打包后不运行一次产物 |
 | `--no-degrade` | — | 开启自动降级 | 内存不足时不自动关压缩、不压并行数 |
 | `--no-download` | — | 允许 | Nuitka 不自动下载缺失组件 |
+| `--timeout <秒>` | 1-604800 | 不限 | 整次打包（含重试）的总时长上限，到点连 Nuitka 的进程树一起结束；只对命令行生效 |
 
 高级参数（可重复的项可以写多次；写进配置后会被记住）：
 
@@ -159,7 +146,9 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
 
 - `--scan --json`：`{ tool, schema, status, report, pythons, nuitka, msvc, gcc }`，`schema` 目前是 `1`。
 - `--check --json`：环境状态对象（同 `status` 字段）。
-- `--build --json`：`{ ok, exit, target, seconds, detail, notices, escaped_to }`；`escaped_to` 是走了纯英文工作区时的路径，没走就是空串。
+- `--build --json`：`{ schema, ok, exit, kind, target, seconds, detail, notices, escaped_to, log, tail }`；
+  `escaped_to` 是走了纯英文工作区时的路径（没走是空串），`log` 是完整日志路径，
+  `tail` 是最后 20 行输出（每行截到 400 字）——结果本身就够判断，细节再去读 `log`。
 - `--useConfig --json`：规范化后的配置（和配置文件同格式）。
 
 ## 配置文件
@@ -230,24 +219,49 @@ nuitka-rs.exe --useConfig 打包配置.json --preview
 | 12 | 有 Python 和 Nuitka，但缺可用编译器 |
 | 14 | 环境就绪但没通过编译自检（仅 `--check --strict`） |
 | 20 | 打包失败（含环境不全、脚本报错、Nuitka 失败） |
-| 21 | 打包被取消 |
+| 21 | 打包被取消（Ctrl+C、界面取消按钮） |
+| 22 | 超过 `--timeout`，已终止 |
+
+退出码是**进程退出状态**，PowerShell / cmd 不会把它打印出来：脚本里用 `$LASTEXITCODE`
+（cmd 是 `%ERRORLEVEL%`）取。非零时程序会在 stderr 补一行 `[退出码] N`，那是给人看的提示，
+判断成败仍然看退出码本身。
+
+## 给外部程序调用（CI / 插件）
+
+- **并发**：命令行不抢图形界面的单实例锁，多个 CLI 进程可以同时打包，互不阻塞。
+  唯一要自己保证的是「两次打包别写同一个输出目录」；退出码 34 只出现在同一个进程内
+  （界面模式下重复点开始），命令行不会碰到。
+- **取消**：Ctrl+C 会先杀掉 Nuitka 的整棵进程树，再按 21 正常退出；被打包进程拉起的
+  `cl.exe` / `scons` 不会留在后台。外部程序硬杀 `nuitka-rs.exe` 时，子进程挂在
+  Job 对象上，会跟着本进程一起结束——所以插件侧直接杀直接子进程就够，不用自己 `taskkill /T`。
+- **不闪窗**：用 `CREATE_NO_WINDOW` 起进程最干净；用「新建控制台」的方式起也不会闪
+  （控制台里只有它自己时，程序会把窗口藏掉）。
+- **超时**：`--timeout <秒>` 是整次打包的总预算（含 MSVC 失败重试、纯英文工作区重试），
+  到点返回 22。外层自己的超时要留得比它宽一点，否则看不到 22。
 
 ## CI 示例
 
 ```yaml
 - name: 打包
+  shell: pwsh
   run: |
     nuitka-rs.exe --version
     nuitka-rs.exe --check
-    nuitka-rs.exe --useConfig 打包配置.json --build app.py --json | Out-File result.json
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    nuitka-rs.exe --useConfig 打包配置.json --build app.py --json --out-file result.json --timeout 1800
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
 `--check` 的退出码适合直接当门禁；`--json` 的结果适合给下一步脚本读。
 `--preview` 可以在真正打包前把命令打出来贴进构建日志，出问题能直接复现。
 
+`--json` 别接 `| Out-File`：管道里 PowerShell 会按控制台代码页（中文系统多半是 936）解码程序的
+UTF-8 输出，JSON 里的中文会变乱码，`Out-File` 还会写成 UTF-16。`--out-file` 由程序自己写
+UTF-8（带 BOM），同时照常打到屏幕。
+
 ## 限制
 
 - 命令行不负责安装 Python / Nuitka / MSVC，也不跑「准备环境」；需要时先用图形界面。
-- `Ctrl+C` 会直接结束进程，不保证清理 Nuitka 的子进程；GUI 里请用取消按钮。
+- `Ctrl+C` 先收掉 Nuitka 的进程树再按 21 退出；本进程被外部强杀时，子进程靠 Job 对象跟着结束（脱离 Job 的子进程不在保证范围内）。GUI 里请用取消按钮。
 - 中文路径、空格路径都支持参数原样传入，但 Nuitka 自身对中文路径的兼容性不在本程序的保证范围内。
 - `--json` 的字段只保证 `schema: 1` 内的语义；升级时会加 `schema` 版本。

@@ -75,6 +75,10 @@ Get-ChildItem tools\*.py | ForEach-Object {
 nuitka-rs.exe --check
 ```
 
+PowerShell never prints the exit code (read `$LASTEXITCODE`); in a batch loop add
+`if ($LASTEXITCODE -ne 0) { throw }` after each run, or an early failure gets masked by the
+next successful one.
+
 The CLI branch dispatches before any GUI setup: no Tauri init, no single-instance lock, no
 dialogs. Flags, config fields, exit codes and batch examples are in [docs/CLI.Eng.md](docs/CLI.Eng.md).
 
@@ -135,6 +139,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [scangcc.md](nuitka-rs/src/nuitka/scangcc/scangcc.md) | gcc / winlibs discovery and PATH conflict detection |
 | [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md) | Contributing guide: branch names, commits, quality gates, code conventions |
 | [docs/CLI.Eng.md](docs/CLI.Eng.md) | CLI flags, config format, exit codes, batch examples |
+| [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |

@@ -76,6 +76,9 @@ Exit code 0 means you can build.
 
 ## Quick start
 
+New to the CLI? The step-by-step walkthrough — environment check, first build, config file, CI and
+the full exit-code table — is in [CLI详细上手说明.Eng.md](CLI详细上手说明.Eng.md).
+
 ```powershell
 # single-file build with no console window
 nuitka-rs.exe --build app.py --onefile --windowed --out dist
@@ -145,6 +148,7 @@ Advanced options (repeatable ones can be given multiple times; saved into config
 | `--jobs <N>` | parallel compile jobs (1-128, auto by memory when omitted) |
 | `--no-compression` | force no compression in onefile mode |
 | `--lto` / `--no-lto` | link-time optimization switch |
+| `--timeout <seconds>` | total budget for the whole build (including retries); kills the Nuitka process tree when it runs out (1-604800, default unlimited, CLI only) |
 
 All of them are stored by `--saveConfig` and read back by `--useConfig` / `--preset`.
 The GUI form only exposes data directories/files (the "附加数据" group); everything else (plugins, packages, UAC, version info) passes through when imported from a config or preset.
@@ -165,7 +169,10 @@ JSON shapes:
 
 - `--scan --json`: `{ tool, schema, status, report, pythons, nuitka, msvc, gcc }`, `schema` is `1`.
 - `--check --json`: the environment status object.
-- `--build --json`: `{ ok, exit, target, seconds, detail, notices, escaped_to }`; `escaped_to` is the workspace path when the ASCII retry ran, otherwise empty.
+- `--build --json`: `{ schema, ok, exit, kind, target, seconds, detail, notices, escaped_to, log, tail }`;
+  `escaped_to` is the ASCII-retry workspace (empty when unused), `log` is the full log path, and
+  `tail` is the last 20 output lines (400 characters each) — enough to judge the result, with `log`
+  for details.
 - `--useConfig --json`: the effective config in the same shape as the file.
 
 ## Config file
@@ -234,24 +241,52 @@ So a batch run can be `--useConfig shared.json --build this.py`.
 | 12 | Python and Nuitka present, no usable compiler |
 | 14 | ready but the compile self-test has not passed (only `--check --strict`) |
 | 20 | build failed (missing environment, script error, Nuitka failure) |
-| 21 | build cancelled |
+| 21 | build cancelled (Ctrl+C, GUI cancel button) |
+| 22 | `--timeout` expired, terminated |
+
+The exit code is a **process exit status**; PowerShell / cmd never print it. Read it with
+`$LASTEXITCODE` (or `%ERRORLEVEL%` in cmd). On a non-zero exit the program also writes
+a `[退出码] N` line to stderr for humans — that line is a hint, not the gate.
+
+## Calling it from another program (CI / plugins)
+
+- **Concurrency:** the CLI does not take the GUI single-instance lock; several CLI processes may
+  build at the same time. The only rule is not to point two builds at the same output directory.
+  Exit code 34 only happens inside one process (GUI start clicked twice), never in the CLI.
+- **Cancellation:** Ctrl+C kills the Nuitka process tree first and then exits 21; `cl.exe` and
+  `scons` do not keep compiling in the background. If an external program kills `nuitka-rs.exe`
+  outright, the child sits in a Job object and dies with it — so a plugin only needs to kill its
+  direct child, not `taskkill /T`.
+- **No console flash:** `CREATE_NO_WINDOW` is the cleanest way to spawn; a freshly created console
+  is hidden too (only when the process is its sole owner).
+- **Timeouts:** `--timeout <seconds>` is the total budget for the whole build (including the MSVC
+  fallback and ASCII-workspace retries) and returns 22 when it expires. Give your own outer timeout
+  some headroom, or you will never see the 22.
 
 ## CI example
 
 ```yaml
 - name: package
+  shell: pwsh
   run: |
     nuitka-rs.exe --version
     nuitka-rs.exe --check
-    nuitka-rs.exe --useConfig build.json --build app.py --json | Out-File result.json
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    nuitka-rs.exe --useConfig build.json --build app.py --json --out-file result.json --timeout 1800
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
 `--check` works as a gate directly; `--json` is meant for the next script.
 `--preview` prints the exact command into the build log so failures are reproducible.
 
+Do not pipe `--json` into `| Out-File`: PowerShell decodes the program's UTF-8 output with
+the console code page (936 on Chinese Windows), which garbles the JSON, and `Out-File`
+writes UTF-16 by default. `--out-file` lets the program write UTF-8 (with BOM) itself while
+still printing to the screen.
+
 ## Limitations
 
 - The CLI does not install Python / Nuitka / MSVC and does not run "prepare environment"; use the GUI first.
-- `Ctrl+C` terminates the process without guaranteeing cleanup of Nuitka's child processes.
+- `Ctrl+C` kills the Nuitka process tree first and exits 21; if this process is killed outright, children die with the Job object (processes that break away from the job are out of scope). Use the cancel button in the GUI.
 - Chinese and space-containing paths are passed through; Nuitka's own tolerance for them is out of scope.
 - JSON fields are only guaranteed within `schema: 1`; the version is bumped on breaking changes.

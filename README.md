@@ -77,6 +77,9 @@ Get-ChildItem tools\*.py | ForEach-Object {
 nuitka-rs.exe --check
 ```
 
+PowerShell 不打印退出码（要看 `$LASTEXITCODE`）；批量循环里每条命令后面最好加
+`if ($LASTEXITCODE -ne 0) { throw }`，不然中间某次打包失败会被下一次的 0 盖过去。
+
 命令行分支在进入图形界面之前就分流：不初始化 Tauri、不抢单实例锁、不弹对话框。
 参数、配置文件字段、退出码和批量示例见 [docs/CLI.md](docs/CLI.md)。
 
@@ -135,6 +138,7 @@ nuitka-rs/
 | [scangcc.md](nuitka-rs/src/nuitka/scangcc/scangcc.md) | gcc / winlibs 探测与 PATH 冲突判定 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 贡献指南：分支命名、提交规范、质量门、代码约定 |
 | [docs/CLI.md](docs/CLI.md) | 命令行参数、配置文件格式、退出码与批量示例 |
+| [docs/CLI详细上手说明.md](docs/CLI详细上手说明.md) | 命令行从零上手：环境检查、最小例子、配置文件、CI 与退出码 |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | 反馈接收端：Pages Functions、KV、邮件通知与管理页 |
 | [docs/改进计划.md](docs/改进计划.md) | 待修 Bug、小功能清单与质量门 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 行为准则 |
