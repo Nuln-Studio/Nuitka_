@@ -9,6 +9,14 @@ The CLI is meant for batch builds, CI, and for other programs (a DSH plugin, for
 
 ## 0. Check the environment first
 
+On a clean machine, install everything in one command first (Python + Nuitka + compiler; already-installed components are skipped):
+
+```
+nuitka-rs.exe --install all --yes
+```
+
+Then self-check:
+
 ```
 nuitka-rs.exe --check
 ```
@@ -195,12 +203,12 @@ equals `assets=assets`.
 
 ## 6. Using it in CI
 
-Extra data (the GUI's "data dirs / data files") goes straight into the config JSON, so `--useConfig`
-carries it everywhere and CI needs no flag soup.
-
-Export the config from the GUI, or save it with `--saveConfig build.json`, then reference it in CI:
+On a clean machine, install the environment in one command first (Python + Nuitka + compiler; already-installed components are skipped), then gate with `--check`, then build:
 
 ```
+nuitka-rs.exe --install all --python-ver 3.12 --yes
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # environment not installed: fail the job
+
 nuitka-rs.exe --version
 nuitka-rs.exe --check
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # environment not ready: fail the job
@@ -208,6 +216,23 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # environment not ready: fail 
 nuitka-rs.exe --useConfig build.json --build app.py --json --out-file result.json --timeout 1800
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # gate on the exit code (22 = timeout)
 ```
+
+`--install` targets and options:
+
+| Command | Meaning |
+| --- | --- |
+| `--install all --yes` | Install Python + Nuitka + compiler together; skip what is already present |
+| `--install msvc --yes` | Install the MSVC C++ build tools alone (one UAC prompt) |
+| `--install-dir <dir>` | Install root; point CI at a temp dir so the default private dir stays clean |
+| `--python-ver <ver>` | Python minor version: 3.11 / 3.12 / 3.13 / 3.14; pass it explicitly in CI, don't rely on the default |
+| `--yes` / `-y` | Non-interactive: fail on missing permission instead of waiting for confirmation |
+
+An `--install` failure exits 35; a bad target (anything but `all`/`msvc`) or an unsupported Python version exits 2, sharing the same exit-code table as the build.
+
+Extra data (the GUI's "data dirs / data files") goes straight into the config JSON, so `--useConfig`
+carries it everywhere and CI needs no flag soup.
+
+Export the config from the GUI, or save it with `--saveConfig build.json`, then reference it in CI:
 
 The key parts of `build.json` (resource dirs and plugin args live here):
 
@@ -255,7 +280,7 @@ script can branch on the number instead of parsing Chinese messages.
 | 32 | icon is not `.ico` | wrong extension |
 | 33 | output directory not creatable | `--out` / `out_dir` could not be created |
 | 34 | a task is already running | single-instance lock (GUI mode only; the CLI never hits it) |
-| 35 | environment incompatibility / process cannot start | Python 3.13 with gcc, Nuitka cannot start, artifact cannot start or be read |
+| 35 | environment incompatibility / process cannot start | Python 3.13 with gcc, Nuitka cannot start, artifact cannot start or be read; `--install` download / install failed |
 | 36 | artifact self-check failed | compiled, but missing packages or crashes on start |
 | 37 | compiled but no artifact | Nuitka exited 0 but no exe was found |
 

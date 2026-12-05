@@ -9,7 +9,13 @@
 
 ## 0. 先确认环境
 
+干净机器先一条命令把环境装好（Python + Nuitka + 编译器一体，已装的自动跳过）：
 
+```
+./nuitka-rs.exe --install all --yes
+```
+
+再自检：
 
 ```
 ./nuitka-rs.exe --check
@@ -222,13 +228,14 @@ print("hello")
 
 ## 6. CI 里用
 
-附加数据（界面上的「数据目录 / 数据文件」）直接写进配置 JSON，`--useConfig` 一把带走，CI 里不用堆参数。
-
-界面填好后导出配置，或命令行 `--saveConfig build.json`，CI 里只引用：
+干净机器先一条命令把环境装好（Python + Nuitka + 编译器一体，已装的自动跳过），再 `--check` 门禁、再打包：
 
 
 
 ```
+    ./nuitka-rs.exe --install all --python-ver 3.12 --yes
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # 环境没装好，直接让 CI 失败
+
     ./nuitka-rs.exe --version
     ./nuitka-rs.exe --check
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # 环境没就绪，直接让 CI 失败
@@ -236,6 +243,22 @@ print("hello")
     ./nuitka-rs.exe --useConfig build.json --build app.py --json --out-file result.json --timeout 1800
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # 按退出码判定成败（22 = 超时）
 ```
+
+`--install` 的目标和选项：
+
+| 命令 | 说明 |
+| --- | --- |
+| `--install all --yes` | 一体装 Python + Nuitka + 编译器，已有组件自动跳过 |
+| `--install msvc --yes` | 单独装 MSVC C++ 生成工具（会弹一次 UAC 权限确认） |
+| `--install-dir <目录>` | 安装根目录；CI 指临时目录，不污染默认私有目录 |
+| `--python-ver <版本>` | 指定 Python 小版本：3.11 / 3.12 / 3.13 / 3.14，CI 建议显式带，别靠默认 |
+| `--yes` / `-y` | 非交互：缺权限直接失败，不等人点确认 |
+
+`--install` 失败退 35，目标写错（`all`/`msvc` 以外）或 Python 版本不支持退 2，和打包共用同一套退出码表。
+
+附加数据（界面上的「数据目录 / 数据文件」）直接写进配置 JSON，`--useConfig` 一把带走，CI 里不用堆参数。
+
+界面填好后导出配置，或命令行 `--saveConfig build.json`，CI 里只引用：
 
 `build.json` 里的关键部分（资源目录、插件参数全在这）：
 
@@ -275,7 +298,7 @@ print("hello")
 | 32 | 图标非 `.ico` | 图标扩展名不是 ico |
 | 33 | 输出目录创建失败 | `--out` / `out_dir` 建不出来 |
 | 34 | 已有任务在跑 | 单实例锁占用（只在界面模式出现，命令行不会碰到） |
-| 35 | 环境不兼容 / 进程起不来 | 3.13 用 gcc、无法启动 Nuitka 进程、无法启动或读取产物 |
+| 35 | 环境不兼容 / 进程起不来 | 3.13 用 gcc、无法启动 Nuitka 进程、无法启动或读取产物；`--install` 下载 / 安装失败 |
 | 36 | 产物自检失败 | 编译通过但启动缺包，或一启动就崩溃 |
 | 37 | 编译成功但无产物 | Nuitka 退出 0 却没找到 exe |
 
