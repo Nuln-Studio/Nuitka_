@@ -137,6 +137,7 @@ fn run_elevated<F: FnMut(PrepareEvent)>(
         }
 
         let started = Instant::now();
+        let mut last_minute = u64::MAX;
         loop {
             match unsafe { WaitForSingleObject(process, 2000) } {
                 WAIT_OBJECT_0 => break,
@@ -146,14 +147,18 @@ fn run_elevated<F: FnMut(PrepareEvent)>(
                 }
                 _ => {
                     let secs = started.elapsed().as_secs();
-                    progress(PrepareEvent::stage(
-                        "正在安装 C++ 编译工具",
-                        format!(
-                            "已等待 {:02}:{:02}，安装器窗口里能看到进度",
-                            secs / 60,
-                            secs % 60
-                        ),
-                    ));
+                    let minute = secs / 60;
+                    if minute != last_minute {
+                        last_minute = minute;
+                        progress(PrepareEvent::stage(
+                            "正在安装 C++ 编译工具",
+                            format!(
+                                "已等待 {:02}:{:02}，安装器窗口里能看到进度",
+                                minute,
+                                secs % 60
+                            ),
+                        ));
+                    }
                 }
             }
         }
