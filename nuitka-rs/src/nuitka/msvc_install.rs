@@ -78,7 +78,8 @@ fn ensure_bootstrapper<F: FnMut(PrepareEvent)>(exe: &Path, progress: &mut F) -> 
         return Ok(());
     }
     progress(PrepareEvent::stage("下载微软安装器", BOOTSTRAPPER_URL));
-    fetch::download_to(BOOTSTRAPPER_URL, exe, 0, |bytes, total, speed| {
+    let total = fetch::content_length(BOOTSTRAPPER_URL);
+    fetch::download_to(BOOTSTRAPPER_URL, exe, total, |bytes, total, speed| {
         progress(PrepareEvent::download(
             "正在下载微软安装器",
             "vs_buildtools.exe",
