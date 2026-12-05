@@ -24,6 +24,40 @@ struct Task {
     pid: u32,
 }
 
+/// 前置校验 / 进程启动阶段的失败分类。CLI 层按它映射成互不相同的退出码，
+/// 让 CI 光看退出码就能分清「脚本找不到」「图标错」「编译失败」等各类问题。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum BuildError {
+    /// 入口脚本不存在（退出码 13）
+    ScriptMissing(String),
+    /// 指定的 Python 解释器路径不存在（30）
+    PythonMissing(String),
+    /// 图标文件不存在（31）
+    IconMissing(String),
+    /// 图标不是 .ico（32）
+    IconNotIco(String),
+    /// 输出目录创建失败（33）
+    OutDirCreate(String),
+    /// 已经有一个打包任务在跑（34）
+    Busy(String),
+    /// 环境不兼容：3.13 用 gcc、无法启动 Nuitka 进程等（35）
+    Environment(String),
+}
+
+impl BuildError {
+    pub(crate) fn message(&self) -> &str {
+        match self {
+            BuildError::ScriptMissing(m)
+            | BuildError::PythonMissing(m)
+            | BuildError::IconMissing(m)
+            | BuildError::IconNotIco(m)
+            | BuildError::OutDirCreate(m)
+            | BuildError::Busy(m)
+            | BuildError::Environment(m) => m,
+        }
+    }
+}
+
 /// 一次 `execute` 的结果。`cancelled` 单独拿出来，
 /// 因为被杀掉的进程和编译失败在退出码上长得一模一样。
 struct RunResult {
@@ -163,12 +197,39 @@ pub(crate) struct Request {
     pub lto: String,
 }
 
+/// 打包结果的细分类别。CLI 层据此选退出码；界面只看 `ok`，不读这个字段。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OutcomeKind {
+    /// 成功
+    Success,
+    /// 用户取消
+    Cancelled,
+    /// Nuitka 编译本身失败（脚本错、语法错、链接错等）
+    CompileFailed,
+    /// 编译通过但启动缺包
+    SmokeMissing,
+    /// 编译通过但一启动就崩溃
+    SmokeCrashed,
+    /// 编译成功但没找到产物
+    NoProduct,
+}
+
+impl Default for OutcomeKind {
+    fn default() -> Self {
+        OutcomeKind::Success
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub(crate) struct Outcome {
     pub ok: bool,
     pub target: String,
     pub seconds: u64,
     pub detail: String,
+    /// 失败类别，CLI 用来选退出码；界面不消费
+    #[serde(default)]
+    pub kind: OutcomeKind,
     /// Nuitka 自己降级 / 关掉某项能力时，翻成用户看得懂的一句话，界面据此弹窗。
     pub notices: Vec<String>,
     /// 走了「纯英文工作区重试」时记下工作区路径，界面用它弹一句说明；没走就是空串
@@ -471,7 +532,7 @@ enum Smoke {
 
 /// 真跑一次产物。这是唯一能抓「动态导入缺包」的手段：
 /// 编译时 Nuitka 只跟静态 import 图，`importlib.import_module("yaml")` 它看不见。
-fn smoke_run(exe: &Path) -> Result<Smoke, String> {
+fn smoke_run(exe: &Path) -> Result<Smoke, BuildError> {
     let mut command = crate::util::command(exe);
     // 按用户双击的方式跑：当前目录设成产物所在目录。
     // 脚本里 `open("UI/Style1.qss")` 这种相对路径、同目录的 config.ini 都靠它才对得上；
@@ -485,7 +546,7 @@ fn smoke_run(exe: &Path) -> Result<Smoke, String> {
         .stderr(Stdio::piped());
     let mut child = command
         .spawn()
-        .map_err(|error| format!("无法启动产物：{error}"))?;
+        .map_err(|error| BuildError::Environment(format!("无法启动产物：{error}")))?;
 
     let sink = Arc::new(Mutex::new(String::new()));
     let mut readers = Vec::new();
@@ -505,7 +566,7 @@ fn smoke_run(exe: &Path) -> Result<Smoke, String> {
                 break;
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(150)),
-            Err(error) => return Err(format!("无法读取产物状态：{error}")),
+            Err(error) => return Err(BuildError::Environment(format!("无法读取产物状态：{error}"))),
         }
     }
     // 到了时限还在跑，说明程序活着；不能把它留在后台挡着用户的文件
@@ -830,17 +891,23 @@ impl Tracker {
 }
 
 /// 跑一次打包，逐行把输出交给回调。
-pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<Outcome, String> {
+pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<Outcome, BuildError> {
     let script = Path::new(request.script.trim());
     if !script.is_file() {
-        return Err(format!("入口脚本不存在：{}", script.display()));
+        return Err(BuildError::ScriptMissing(format!(
+            "入口脚本不存在：{}",
+            script.display()
+        )));
     }
 
     let python = clean(&request.python)
         .map(PathBuf::from)
-        .ok_or_else(|| "还没找到可用的 Python，请先准备环境".to_string())?;
+        .ok_or_else(|| BuildError::Environment("还没找到可用的 Python，请先准备环境".to_string()))?;
     if !python.is_file() {
-        return Err(format!("Python 不存在：{}", python.display()));
+        return Err(BuildError::PythonMissing(format!(
+            "Python 不存在：{}",
+            python.display()
+        )));
     }
 
     let out_dir = match clean(&request.out_dir) {
@@ -853,33 +920,40 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                 std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
             }),
     };
-    std::fs::create_dir_all(&out_dir).map_err(|error| format!("创建输出目录失败：{error}"))?;
+    std::fs::create_dir_all(&out_dir)
+        .map_err(|error| BuildError::OutDirCreate(format!("创建输出目录失败：{error}")))?;
 
     // 图标路径错的话 Nuitka 会编译到一半才报错，提前拦住
     if let Some(icon) = clean(&request.icon) {
         let path = Path::new(icon);
         if !path.is_file() {
-            return Err(format!("图标文件不存在：{}", path.display()));
+            return Err(BuildError::IconMissing(format!(
+                "图标文件不存在：{}",
+                path.display()
+            )));
         }
         let is_ico = path
             .extension()
             .map(|ext| ext.to_string_lossy().eq_ignore_ascii_case("ico"))
             .unwrap_or(false);
         if !is_ico {
-            return Err(format!("图标必须是 .ico 文件：{}", path.display()));
+            return Err(BuildError::IconNotIco(format!(
+                "图标必须是 .ico 文件：{}",
+                path.display()
+            )));
         }
     }
 
     if running() {
-        return Err("已经有一个打包任务在跑".to_string());
+        return Err(BuildError::Busy("已经有一个打包任务在跑".to_string()));
     }
 
     let version = python_version(&python);
     // 3.13 起 --mingw64 会被 Nuitka 直接拒绝，别等编译到一半才炸
     if request.compiler == "gcc" && !version.map(toolchain::mingw_ok).unwrap_or(true) {
-        return Err(
+        return Err(BuildError::Environment(
             "Python 3.13 起不能用 winlibs gcc（Nuitka 不支持 --mingw64），请改用 MSVC".to_string(),
-        );
+        ));
     }
     let tool = version.and_then(toolchain::resolve);
     if let Some(tool) = &tool {
@@ -926,6 +1000,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             target: String::new(),
             seconds,
             detail: "已取消".to_string(),
+            kind: OutcomeKind::Cancelled,
             notices,
             escaped_to: String::new(),
         });
@@ -954,6 +1029,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                 target: String::new(),
                 seconds,
                 detail: "已取消".to_string(),
+                kind: OutcomeKind::Cancelled,
                 notices,
                 escaped_to: String::new(),
             });
@@ -987,6 +1063,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                 target: String::new(),
                 seconds,
                 detail: "已取消".to_string(),
+                kind: OutcomeKind::Cancelled,
                 notices,
                 escaped_to: String::new(),
             });
@@ -1018,6 +1095,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                 target: String::new(),
                 seconds,
                 detail: "已取消".to_string(),
+                kind: OutcomeKind::Cancelled,
                 notices,
                 escaped_to,
             });
@@ -1061,6 +1139,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                             target,
                             seconds,
                             detail,
+                            kind: OutcomeKind::SmokeMissing,
                             notices,
                             escaped_to,
                         });
@@ -1090,6 +1169,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
                             target,
                             seconds,
                             detail: message,
+                            kind: OutcomeKind::SmokeCrashed,
                             notices,
                             escaped_to,
                         });
@@ -1107,10 +1187,17 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             target,
             seconds,
             detail: format!("完成，用时 {seconds} 秒"),
+            kind: OutcomeKind::Success,
             notices,
             escaped_to,
         })
     } else {
+        // result.ok 但没产物 = 编译成功却找不到 exe；否则就是 Nuitka 编译本身失败
+        let kind = if result.ok {
+            OutcomeKind::NoProduct
+        } else {
+            OutcomeKind::CompileFailed
+        };
         let detail = if result.ok {
             format!("编译结束但没有找到产物：{target}")
         } else {
@@ -1122,6 +1209,7 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             target,
             seconds,
             detail,
+            kind,
             notices,
             escaped_to,
         })
@@ -1299,7 +1387,7 @@ fn retry_in_ascii_workspace(
     tool: Option<&toolchain::Toolchain>,
     notices: &mut Vec<String>,
     on_line: &mut dyn FnMut(&str),
-) -> Result<Option<(RunResult, String)>, String> {
+) -> Result<Option<(RunResult, String)>, BuildError> {
     let script = Path::new(request.script.trim());
     let Some(workspace) = ascii_workspace(out_dir, script) else {
         on_line("[重试] 找不到输出目录所在的盘符，建不了纯英文工作区");
@@ -1418,7 +1506,7 @@ fn execute(
     on_line: &mut dyn FnMut(&str),
     temp_dir: Option<&Path>,
     working_dir: Option<&Path>,
-) -> Result<RunResult, String> {
+) -> Result<RunResult, BuildError> {
     let mut command = crate::util::command(python);
     if let Some(dir) = working_dir {
         command.current_dir(dir);
@@ -1442,7 +1530,7 @@ fn execute(
     let task_id = next_task_id();
     let mut child = command
         .spawn()
-        .map_err(|error| format!("无法启动 Nuitka：{error}"))?;
+        .map_err(|error| BuildError::Environment(format!("无法启动 Nuitka：{error}")))?;
     register_task(task_id, child.id());
 
     let (sender, receiver) = channel::<String>();
@@ -1478,7 +1566,9 @@ fn execute(
         let _ = reader.join();
     }
 
-    let status = child.wait().map_err(|error| error.to_string())?;
+    let status = child
+        .wait()
+        .map_err(|error| BuildError::Environment(error.to_string()))?;
     let cancelled = was_cancelled(task_id);
     clear_cancelled(task_id);
     clear_task(task_id);
@@ -2129,6 +2219,7 @@ which among other things depends on it.";
             target: "demo.exe".to_string(),
             seconds: 1,
             detail: String::new(),
+            kind: OutcomeKind::Success,
             notices: vec![
                 notice_for("Onefile mode cannot compress without 'zstandard'")
                     .unwrap()

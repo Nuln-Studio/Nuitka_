@@ -22,9 +22,18 @@ pub const EXIT_CONFIG: i32 = 3;
 pub const EXIT_NO_PYTHON: i32 = 10;
 pub const EXIT_NO_NUITKA: i32 = 11;
 pub const EXIT_NO_COMPILER: i32 = 12;
+pub const EXIT_SCRIPT_MISSING: i32 = 13;
 pub const EXIT_UNVERIFIED: i32 = 14;
 pub const EXIT_BUILD_FAILED: i32 = 20;
 pub const EXIT_CANCELLED: i32 = 21;
+pub const EXIT_PYTHON_MISSING: i32 = 30;
+pub const EXIT_ICON_MISSING: i32 = 31;
+pub const EXIT_ICON_NOT_ICO: i32 = 32;
+pub const EXIT_OUT_DIR_CREATE: i32 = 33;
+pub const EXIT_BUSY: i32 = 34;
+pub const EXIT_ENVIRONMENT: i32 = 35;
+pub const EXIT_SMOKE_FAILED: i32 = 36;
+pub const EXIT_NO_PRODUCT: i32 = 37;
 
 const CONFIG_SUFFIX: &str = "-配置.json";
 const DEFAULT_CONFIG_NAME: &str = "nuitka-config.json";
@@ -89,7 +98,11 @@ Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开�
   nuitka-rs.exe --scan --json
 
 退出码：0 成功 · 2 用法错误 · 3 配置错误 · 10 缺 Python · 11 缺 Nuitka
-        12 缺编译器 · 14 环境未验证（--check --strict）· 20 打包失败 · 21 已取消
+        12 缺编译器 · 13 入口脚本不存在 · 14 环境未验证（--check --strict）
+        20 编译失败（Nuitka 非零退出）· 21 已取消
+        30 指定 Python 不存在 · 31 图标不存在 · 32 图标非 .ico
+        33 输出目录创建失败 · 34 已有任务在跑 · 35 环境不兼容 / 进程起不来
+        36 产物自检失败（缺包或启动崩溃）· 37 编译成功但无产物
 ";
 
 /// GUI 版靠这个判断该不该进命令行：只要出现以 `-` 开头的参数就走 CLI。
@@ -1146,17 +1159,18 @@ fn build_command(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
     let result = build::run(&request, |line| out.line(line));
     match result {
         Ok(outcome) => {
-            let code = if outcome.detail == "已取消" {
-                EXIT_CANCELLED
-            } else if outcome.ok {
-                EXIT_OK
-            } else {
-                EXIT_BUILD_FAILED
+            let code = match outcome.kind {
+                build::OutcomeKind::Success => EXIT_OK,
+                build::OutcomeKind::Cancelled => EXIT_CANCELLED,
+                build::OutcomeKind::CompileFailed => EXIT_BUILD_FAILED,
+                build::OutcomeKind::SmokeMissing | build::OutcomeKind::SmokeCrashed => EXIT_SMOKE_FAILED,
+                build::OutcomeKind::NoProduct => EXIT_NO_PRODUCT,
             };
             if args.json {
                 let payload = serde_json::json!({
                     "ok": outcome.ok,
                     "exit": code,
+                    "kind": outcome.kind,
                     "target": outcome.target,
                     "seconds": outcome.seconds,
                     "detail": outcome.detail,
@@ -1184,7 +1198,18 @@ fn build_command(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
             }
             code
         }
-        Err(error) => report_failure(out, args.json, EXIT_BUILD_FAILED, &error),
+        Err(error) => {
+            let code = match &error {
+                build::BuildError::ScriptMissing(_) => EXIT_SCRIPT_MISSING,
+                build::BuildError::PythonMissing(_) => EXIT_PYTHON_MISSING,
+                build::BuildError::IconMissing(_) => EXIT_ICON_MISSING,
+                build::BuildError::IconNotIco(_) => EXIT_ICON_NOT_ICO,
+                build::BuildError::OutDirCreate(_) => EXIT_OUT_DIR_CREATE,
+                build::BuildError::Busy(_) => EXIT_BUSY,
+                build::BuildError::Environment(_) => EXIT_ENVIRONMENT,
+            };
+            report_failure(out, args.json, code, error.message())
+        }
     }
 }
 

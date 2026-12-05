@@ -343,6 +343,7 @@ async fn start_build(app: AppHandle, request: build::Request) -> Result<build::O
                 let _ = handle.emit("build-progress", progress);
             }
         })
+        .map_err(|error| error.message().to_string())
     })
     .await
     .map_err(|error| error.to_string())?
