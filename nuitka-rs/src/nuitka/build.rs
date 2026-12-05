@@ -58,12 +58,14 @@ impl BuildError {
     }
 }
 
-/// 一次 `execute` 的结果。`cancelled` 单独拿出来，
+/// 一次 `execute` 的结果。`cancelled` / `timed_out` 单独拿出来，
 /// 因为被杀掉的进程和编译失败在退出码上长得一模一样。
 struct RunResult {
     ok: bool,
     failure: String,
     cancelled: bool,
+    /// 撞到 `--timeout` 被杀：和「用户取消」要分开，CI 靠退出码区分这两件事
+    timed_out: bool,
 }
 
 fn next_task_id() -> u64 {
@@ -91,6 +93,43 @@ fn take_task() -> Option<Task> {
 
 fn running() -> bool {
     RUNNING.lock().map(|slot| slot.is_some()).unwrap_or(false)
+}
+
+/// 给控制台中断处理用：有任务在跑才拦 Ctrl+C，否则交回系统默认行为。
+pub(crate) fn running_now() -> bool {
+    running()
+}
+
+/// 这个任务号是否还挂在槽里。看门狗靠它判断「要不要继续等」，任务收尾后自然退出。
+fn task_alive(id: u64) -> bool {
+    RUNNING
+        .lock()
+        .map(|slot| slot.map(|task| task.id) == Some(id))
+        .unwrap_or(false)
+}
+
+/// 撞到超时被杀掉的任务 id。和取消一样，光看子进程退出码分不出来。
+static TIMED_OUT: Mutex<Option<u64>> = Mutex::new(None);
+
+fn mark_timed_out(id: u64) {
+    if let Ok(mut slot) = TIMED_OUT.lock() {
+        *slot = Some(id);
+    }
+}
+
+fn was_timed_out(id: u64) -> bool {
+    TIMED_OUT
+        .lock()
+        .map(|slot| *slot == Some(id))
+        .unwrap_or(false)
+}
+
+fn clear_timed_out(id: u64) {
+    if let Ok(mut slot) = TIMED_OUT.lock()
+        && *slot == Some(id)
+    {
+        *slot = None;
+    }
 }
 
 /// 被用户取消的任务 id。子进程被 taskkill 杀掉后只能拿到「退出码非零」，
@@ -198,13 +237,16 @@ pub(crate) struct Request {
 }
 
 /// 打包结果的细分类别。CLI 层据此选退出码；界面只看 `ok`，不读这个字段。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum OutcomeKind {
     /// 成功
+    #[default]
     Success,
     /// 用户取消
     Cancelled,
+    /// 超过 `--timeout`，被看门狗连进程树一起结束
+    Timeout,
     /// Nuitka 编译本身失败（脚本错、语法错、链接错等）
     CompileFailed,
     /// 编译通过但启动缺包
@@ -213,12 +255,6 @@ pub(crate) enum OutcomeKind {
     SmokeCrashed,
     /// 编译成功但没找到产物
     NoProduct,
-}
-
-impl Default for OutcomeKind {
-    fn default() -> Self {
-        OutcomeKind::Success
-    }
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -890,8 +926,60 @@ impl Tracker {
     }
 }
 
+/// 取消 / 超时属于「被打断」，不是编译失败：四条重试路径都从这里收尾，
+/// 免得每个分支各拼一份 Outcome，也保证退出码 21 / 22 不会互相盖掉。
+fn stopped(
+    result: &RunResult,
+    started: Instant,
+    notices: &[String],
+    escaped_to: &str,
+    timeout: Option<Duration>,
+) -> Option<Outcome> {
+    if !result.cancelled && !result.timed_out {
+        return None;
+    }
+    let seconds = started.elapsed().as_secs();
+    let (kind, detail) = if result.timed_out {
+        log::info(&format!("打包超时（{seconds} 秒）"));
+        let detail = match timeout {
+            Some(limit) if limit.as_secs() > 0 => format!(
+                "超过 {} 秒还没打完，已终止（Nuitka 和它拉起的编译器进程一起结束）",
+                limit.as_secs()
+            ),
+            _ => "打包超时，已终止".to_string(),
+        };
+        (OutcomeKind::Timeout, detail)
+    } else {
+        log::info(&format!("打包已取消（{seconds} 秒）"));
+        (OutcomeKind::Cancelled, "已取消".to_string())
+    };
+    Some(Outcome {
+        ok: false,
+        target: String::new(),
+        seconds,
+        detail,
+        kind,
+        notices: notices.to_vec(),
+        escaped_to: escaped_to.to_string(),
+    })
+}
+
 /// 跑一次打包，逐行把输出交给回调。
-pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<Outcome, BuildError> {
+pub(crate) fn run<F: FnMut(&str)>(request: &Request, on_line: F) -> Result<Outcome, BuildError> {
+    run_with_timeout(request, None, on_line)
+}
+
+/// 带超时上限的打包。`timeout` 是整次打包（含各种重试）的总预算；
+/// 到点由看门狗把 Nuitka 的进程树一起结束，结果标成 `OutcomeKind::Timeout`。
+pub(crate) fn run_with_timeout<F: FnMut(&str)>(
+    request: &Request,
+    timeout: Option<Duration>,
+    mut on_line: F,
+) -> Result<Outcome, BuildError> {
+    let deadline = timeout.map(|limit| Instant::now() + limit);
+    // 计时从进函数就开始：环境探测（python / 编译器）也要算进总时长，
+    // 否则「超时 6 秒」却报 seconds: 3，读日志的人会以为哪里算错了。
+    let started = Instant::now();
     let script = Path::new(request.script.trim());
     if !script.is_file() {
         return Err(BuildError::ScriptMissing(format!(
@@ -968,7 +1056,6 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             .unwrap_or_else(|| "未检测到".to_string())
     ));
 
-    let started = Instant::now();
     let mut args = arguments(request);
     let mut notices: Vec<String> = Vec::new();
     // 在入口脚本所在目录里跑 Nuitka：用户写 `UI=UI`、`--include-data-dir=UI=UI`
@@ -990,20 +1077,19 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         notices.push(notice);
     }
 
-    let mut result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None, work_dir.as_deref())?;
+    let mut result = execute(
+        &python,
+        &args,
+        tool.as_ref(),
+        &mut notices,
+        &mut on_line,
+        None,
+        work_dir.as_deref(),
+        deadline,
+    )?;
 
-    if result.cancelled {
-        let seconds = started.elapsed().as_secs();
-        log::info(&format!("打包已取消（{seconds} 秒）"));
-        return Ok(Outcome {
-            ok: false,
-            target: String::new(),
-            seconds,
-            detail: "已取消".to_string(),
-            kind: OutcomeKind::Cancelled,
-            notices,
-            escaped_to: String::new(),
-        });
+    if let Some(outcome) = stopped(&result, started, &notices, "", timeout) {
+        return Ok(outcome);
     }
 
     // MSVC 认不出来时（新版本 VS 很常见），退到 Nuitka 自带的 winlibs 再试一次。
@@ -1020,19 +1106,18 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         retry.compiler = "gcc".to_string();
         args = arguments(&retry);
         on_line(&format!("[命令] {}", command_line(&retry)));
-        result = execute(&python, &args, Some(&gcc), &mut notices, &mut on_line, None, work_dir.as_deref())?;
-        if result.cancelled {
-            let seconds = started.elapsed().as_secs();
-            log::info(&format!("打包已取消（{seconds} 秒）"));
-            return Ok(Outcome {
-                ok: false,
-                target: String::new(),
-                seconds,
-                detail: "已取消".to_string(),
-                kind: OutcomeKind::Cancelled,
-                notices,
-                escaped_to: String::new(),
-            });
+        result = execute(
+            &python,
+            &args,
+            Some(&gcc),
+            &mut notices,
+            &mut on_line,
+            None,
+            work_dir.as_deref(),
+            deadline,
+        )?;
+        if let Some(outcome) = stopped(&result, started, &notices, "", timeout) {
+            return Ok(outcome);
         }
     }
 
@@ -1054,19 +1139,18 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
         if !notices.contains(&notice) {
             notices.push(notice);
         }
-        result = execute(&python, &args, tool.as_ref(), &mut notices, &mut on_line, None, work_dir.as_deref())?;
-        if result.cancelled {
-            let seconds = started.elapsed().as_secs();
-            log::info(&format!("打包已取消（{seconds} 秒）"));
-            return Ok(Outcome {
-                ok: false,
-                target: String::new(),
-                seconds,
-                detail: "已取消".to_string(),
-                kind: OutcomeKind::Cancelled,
-                notices,
-                escaped_to: String::new(),
-            });
+        result = execute(
+            &python,
+            &args,
+            tool.as_ref(),
+            &mut notices,
+            &mut on_line,
+            None,
+            work_dir.as_deref(),
+            deadline,
+        )?;
+        if let Some(outcome) = stopped(&result, started, &notices, "", timeout) {
+            return Ok(outcome);
         }
     }
 
@@ -1083,22 +1167,13 @@ pub(crate) fn run<F: FnMut(&str)>(request: &Request, mut on_line: F) -> Result<O
             tool.as_ref(),
             &mut notices,
             &mut on_line,
+            deadline,
         )?
     {
         result = retried;
         escaped_to = workspace;
-        if result.cancelled {
-            let seconds = started.elapsed().as_secs();
-            log::info(&format!("打包已取消（{seconds} 秒）"));
-            return Ok(Outcome {
-                ok: false,
-                target: String::new(),
-                seconds,
-                detail: "已取消".to_string(),
-                kind: OutcomeKind::Cancelled,
-                notices,
-                escaped_to,
-            });
+        if let Some(outcome) = stopped(&result, started, &notices, &escaped_to, timeout) {
+            return Ok(outcome);
         }
     }
 
@@ -1387,6 +1462,7 @@ fn retry_in_ascii_workspace(
     tool: Option<&toolchain::Toolchain>,
     notices: &mut Vec<String>,
     on_line: &mut dyn FnMut(&str),
+    deadline: Option<Instant>,
 ) -> Result<Option<(RunResult, String)>, BuildError> {
     let script = Path::new(request.script.trim());
     let Some(workspace) = ascii_workspace(out_dir, script) else {
@@ -1433,6 +1509,7 @@ fn retry_in_ascii_workspace(
         on_line,
         Some(&tmp),
         work_dir.as_deref(),
+        deadline,
     )?;
     if result.ok
         && let (Some(produced), Some(final_path)) =
@@ -1498,6 +1575,7 @@ fn cleanup_workspace(workspace: &Path) -> Result<(), String> {
 }
 
 /// 起一个 Nuitka 进程，把输出逐行吐出去。
+#[allow(clippy::too_many_arguments)]
 fn execute(
     python: &Path,
     args: &[String],
@@ -1506,7 +1584,20 @@ fn execute(
     on_line: &mut dyn FnMut(&str),
     temp_dir: Option<&Path>,
     working_dir: Option<&Path>,
+    deadline: Option<Instant>,
 ) -> Result<RunResult, BuildError> {
+    // 上一次重试已经用光预算：别再起进程，直接把「超时」还回去。
+    if let Some(deadline) = deadline
+        && Instant::now() >= deadline
+    {
+        return Ok(RunResult {
+            ok: false,
+            failure: String::new(),
+            cancelled: false,
+            timed_out: true,
+        });
+    }
+
     let mut command = crate::util::command(python);
     if let Some(dir) = working_dir {
         command.current_dir(dir);
@@ -1532,6 +1623,9 @@ fn execute(
         .spawn()
         .map_err(|error| BuildError::Environment(format!("无法启动 Nuitka：{error}")))?;
     register_task(task_id, child.id());
+    // 本进程被硬杀（agent 取消、任务管理器）时靠 Job 兜底，别把编译留在后台空转
+    let _job = crate::util::adopt_tree(&child);
+    spawn_watchdog(task_id, child.id(), deadline);
 
     let (sender, receiver) = channel::<String>();
     let mut readers = Vec::new();
@@ -1570,7 +1664,11 @@ fn execute(
         .wait()
         .map_err(|error| BuildError::Environment(error.to_string()))?;
     let cancelled = was_cancelled(task_id);
+    // 看门狗可能刚好在我们收尾时开枪：进程要是正常退出，就当没超时，
+    // 否则一次成功但末尾超时的打包会被误报成 22。
+    let timed_out = was_timed_out(task_id) && !status.success();
     clear_cancelled(task_id);
+    clear_timed_out(task_id);
     clear_task(task_id);
 
     if status.success() {
@@ -1578,6 +1676,7 @@ fn execute(
             ok: true,
             failure: String::new(),
             cancelled,
+            timed_out,
         })
     } else {
         let code = status
@@ -1592,8 +1691,31 @@ fn execute(
             ok: false,
             failure: detail,
             cancelled,
+            timed_out,
         })
     }
+}
+
+/// 超时看门狗：到点把整棵进程树杀掉并记账。
+///
+/// 轮询而不是一次睡到 deadline：任务先结束（或者被取消）时线程要马上退出，
+/// 否则每打一次包就漏一个白白睡着的线程。
+fn spawn_watchdog(task_id: u64, pid: u32, deadline: Option<Instant>) {
+    let Some(deadline) = deadline else {
+        return;
+    };
+    std::thread::spawn(move || {
+        while task_alive(task_id) {
+            let now = Instant::now();
+            if now >= deadline {
+                mark_timed_out(task_id);
+                log::info(&format!("打包超过时限，结束进程树 pid {pid}"));
+                crate::util::kill_tree(pid);
+                return;
+            }
+            std::thread::sleep((deadline - now).min(Duration::from_millis(250)));
+        }
+    });
 }
 
 /// 按字节读行再宽松解码：遇到非 UTF-8 的行不能让整条管道断掉。
@@ -1633,19 +1755,9 @@ fn decode_line(bytes: &[u8]) -> String {
 pub(crate) fn cancel() -> Result<(), String> {
     let task = take_task().ok_or_else(|| "当前没有正在进行的打包".to_string())?;
     mark_cancelled(task.id);
-
-    let status = crate::util::command("taskkill.exe")
-        .args(["/PID", &task.pid.to_string(), "/T", "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|error| format!("无法结束进程：{error}"))?;
-    log::info(&format!(
-        "取消打包，任务 {}，pid {}，taskkill 结果 {}",
-        task.id,
-        task.pid,
-        status.success()
-    ));
+    // 只杀直接子进程会把 scons、cl.exe 留在后台继续编译，必须整棵树
+    crate::util::kill_tree(task.pid);
+    log::info(&format!("取消打包，任务 {}，pid {}", task.id, task.pid));
     Ok(())
 }
 
@@ -1685,6 +1797,41 @@ mod tests {
             no_compression: false,
             lto: String::new(),
         }
+    }
+
+    /// 取消和超时都算「被打断」，但退出码必须分开：CI 要能区分「人不要了」和「太慢」。
+    #[test]
+    fn cancel_and_timeout_map_to_distinct_outcomes() {
+        let started = Instant::now();
+        let cancelled = RunResult {
+            ok: false,
+            failure: String::new(),
+            cancelled: true,
+            timed_out: false,
+        };
+        let outcome =
+            stopped(&cancelled, started, &[], "", Some(Duration::from_secs(30))).expect("取消");
+        assert_eq!(outcome.kind, OutcomeKind::Cancelled);
+        assert_eq!(outcome.detail, "已取消");
+
+        let timed_out = RunResult {
+            ok: false,
+            failure: String::new(),
+            cancelled: false,
+            timed_out: true,
+        };
+        let outcome =
+            stopped(&timed_out, started, &[], "", Some(Duration::from_secs(30))).expect("超时");
+        assert_eq!(outcome.kind, OutcomeKind::Timeout);
+        assert!(outcome.detail.contains("30"), "{}", outcome.detail);
+
+        let fine = RunResult {
+            ok: true,
+            failure: String::new(),
+            cancelled: false,
+            timed_out: false,
+        };
+        assert!(stopped(&fine, started, &[], "", None).is_none());
     }
 
     /// P0-1 回归：取消后立刻开新任务，旧任务收尾不能抹掉新任务的 pid。

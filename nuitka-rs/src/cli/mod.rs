@@ -6,9 +6,11 @@
 //! 面向批量打包：把一次打包需要的东西收进一个 JSON（`--saveConfig` / `--useConfig`），
 //! 之后每条命令只剩配置文件和一个脚本路径。
 
+use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::nuitka;
 use crate::nuitka::build;
@@ -26,6 +28,8 @@ pub const EXIT_SCRIPT_MISSING: i32 = 13;
 pub const EXIT_UNVERIFIED: i32 = 14;
 pub const EXIT_BUILD_FAILED: i32 = 20;
 pub const EXIT_CANCELLED: i32 = 21;
+/// 超过 `--timeout` 被终止：和「用户取消」分开，CI 才能区分「太慢」和「人不要了」
+pub const EXIT_TIMEOUT: i32 = 22;
 pub const EXIT_PYTHON_MISSING: i32 = 30;
 pub const EXIT_ICON_MISSING: i32 = 31;
 pub const EXIT_ICON_NOT_ICO: i32 = 32;
@@ -68,6 +72,7 @@ Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开�
   --no-smoke              打包后不试运行产物
   --no-degrade            不按内存自动降级
   --no-download           Nuitka 不自动下载缺失组件
+  --timeout <秒>          总时长上限，到点连 Nuitka 的进程树一起结束（默认不限）
 
 高级参数（可重复的项可以写多次）：
   --plugin <名字>         启用 Nuitka 插件（pyside6 / pyqt6 / tk-inter …）
@@ -99,7 +104,7 @@ Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开�
 
 退出码：0 成功 · 2 用法错误 · 3 配置错误 · 10 缺 Python · 11 缺 Nuitka
         12 缺编译器 · 13 入口脚本不存在 · 14 环境未验证（--check --strict）
-        20 编译失败（Nuitka 非零退出）· 21 已取消
+        20 编译失败（Nuitka 非零退出）· 21 已取消 · 22 超时
         30 指定 Python 不存在 · 31 图标不存在 · 32 图标非 .ico
         33 输出目录创建失败 · 34 已有任务在跑 · 35 环境不兼容 / 进程起不来
         36 产物自检失败（缺包或启动崩溃）· 37 编译成功但无产物
@@ -148,6 +153,7 @@ struct Args {
     product_version: Option<String>,
     copyright: Option<String>,
     jobs: Option<u32>,
+    timeout: Option<u64>,
     no_compression: bool,
     lto: Option<bool>,
     onefile: Option<bool>,
@@ -359,6 +365,19 @@ fn parse(raw: &[OsString]) -> CliResult<Args> {
                     )));
                 }
                 args.jobs = Some(jobs);
+            }
+            "--timeout" => {
+                let value = next_value(raw, &mut index, inline, &key)?;
+                let seconds: u64 = value.parse().map_err(|_| {
+                    CliError::usage(format!("--timeout 需要正整数秒数，收到：{value}"))
+                })?;
+                // 单位是秒；给到几万基本是拿毫秒当秒填了，拦一下比事后查快
+                if !(1..=7 * 24 * 3600).contains(&seconds) {
+                    return Err(CliError::usage(format!(
+                        "--timeout 只接受 1-604800 秒，收到：{value}"
+                    )));
+                }
+                args.timeout = Some(seconds);
             }
             "--no-compression" => {
                 reject_inline(&key, &inline)?;
@@ -1101,15 +1120,69 @@ fn report_failure(out: &mut Output, json: bool, code: i32, message: &str) -> i32
     out.error(message);
     if json {
         let payload = serde_json::json!({
+            "schema": 1,
             "ok": false,
             "exit": code,
             "error": message,
+            "log": log_path(),
         });
         if let Ok(text) = serde_json::to_string_pretty(&payload) {
             out.data(&text);
         }
     }
     code
+}
+
+/// `--json` 结果里最多带这么多行、每行最多这么宽。
+/// 给 agent 用：够看清「最后炸在哪」，又不至于把几 MB 日志塞进上下文。
+const TAIL_LINES: usize = 20;
+const TAIL_WIDTH: usize = 400;
+
+/// 把一行塞进「最后 N 行」的环形缓冲。
+fn push_tail(tail: &mut VecDeque<String>, line: &str) {
+    let cleaned = strip_ansi(line);
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    let mut text: String = trimmed.chars().take(TAIL_WIDTH).collect();
+    if trimmed.chars().count() > TAIL_WIDTH {
+        text.push('…');
+    }
+    if tail.len() == TAIL_LINES {
+        tail.pop_front();
+    }
+    tail.push_back(text);
+}
+
+/// 去掉 ANSI 颜色转义：Nuitka 的警告里带 `\x1b[94m…\x1b[0m`，
+/// 原样塞进 JSON 只是噪声，读的人还得自己过滤。
+fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' {
+            // CSI 序列：ESC [ 参数… 终止符（@ 到 ~ 之间的一个字符）
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// 完整日志的路径：结果里带上，需要细节就让调用方去读文件。
+fn log_path() -> String {
+    nuitka::log::path()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default()
 }
 
 fn build_command(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
@@ -1156,18 +1229,29 @@ fn build_command(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
     }
 
     out.line(&format!("[打包] {} 开始", request.script));
-    let result = build::run(&request, |line| out.line(line));
+    // 结果里只带最后几行：完整的 Nuitka 日志在文件里，agent 的上下文塞不下几 MB 输出
+    let mut tail: VecDeque<String> = VecDeque::new();
+    let result = build::run_with_timeout(
+        &request,
+        args.timeout.map(Duration::from_secs),
+        |line| {
+            push_tail(&mut tail, line);
+            out.line(line);
+        },
+    );
     match result {
         Ok(outcome) => {
             let code = match outcome.kind {
                 build::OutcomeKind::Success => EXIT_OK,
                 build::OutcomeKind::Cancelled => EXIT_CANCELLED,
+                build::OutcomeKind::Timeout => EXIT_TIMEOUT,
                 build::OutcomeKind::CompileFailed => EXIT_BUILD_FAILED,
                 build::OutcomeKind::SmokeMissing | build::OutcomeKind::SmokeCrashed => EXIT_SMOKE_FAILED,
                 build::OutcomeKind::NoProduct => EXIT_NO_PRODUCT,
             };
             if args.json {
                 let payload = serde_json::json!({
+                    "schema": 1,
                     "ok": outcome.ok,
                     "exit": code,
                     "kind": outcome.kind,
@@ -1175,6 +1259,9 @@ fn build_command(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
                     "seconds": outcome.seconds,
                     "detail": outcome.detail,
                     "notices": outcome.notices,
+                    "escaped_to": outcome.escaped_to,
+                    "log": log_path(),
+                    "tail": tail,
                 });
                 match serde_json::to_string_pretty(&payload) {
                     Ok(text) => out.data(&text),
@@ -1213,8 +1300,61 @@ fn build_command(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
     }
 }
 
+/// 被外部程序（CI、DSH 插件）用「新建控制台」的方式拉起来时，这个控制台里只有我们自己：
+/// 直接藏掉窗口，别让人看见一个黑框一闪而过。从用户终端里跑时控制台里还挂着
+/// powershell，`GetConsoleProcessList` 返回 2 以上，这里就什么都不做。
+#[cfg(windows)]
+fn hide_own_console() {
+    use windows::Win32::System::Console::{GetConsoleProcessList, GetConsoleWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+    unsafe {
+        let mut pids = [0u32; 4];
+        if GetConsoleProcessList(&mut pids) != 1 {
+            return;
+        }
+        let window = GetConsoleWindow();
+        if !window.is_invalid() {
+            let _ = ShowWindow(window, SW_HIDE);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn hide_own_console() {}
+
+/// Ctrl+C 以前是直接掀桌子：进程立刻结束，Nuitka 和 cl.exe 留在后台继续编译。
+/// 现在先看有没有打包在跑，有就杀掉进程树、让主流程照常收尾并返回 21。
+#[cfg(windows)]
+unsafe extern "system" fn on_console_interrupt(event: u32) -> windows::core::BOOL {
+    use windows::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT};
+    use windows::core::BOOL;
+    if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT)
+        && build::running_now()
+        && build::cancel().is_ok()
+    {
+        return BOOL(1);
+    }
+    // 没有任务在跑（或取消失败）：交回默认行为，Ctrl+C 该退就退
+    BOOL(0)
+}
+
+#[cfg(windows)]
+fn install_interrupt_handler() {
+    use windows::Win32::System::Console::SetConsoleCtrlHandler;
+    unsafe {
+        // 装不上也不致命：退回系统默认，子进程还有 Job 对象兜底
+        let _ = SetConsoleCtrlHandler(Some(on_console_interrupt), true);
+    }
+}
+
+#[cfg(not(windows))]
+fn install_interrupt_handler() {}
+
 /// 真正跑一条命令。返回进程退出码。
 pub fn run(raw: &[OsString]) -> i32 {
+    hide_own_console();
+    install_interrupt_handler();
+
     let args = match parse(raw) {
         Ok(args) => args,
         Err(error) => {
@@ -1345,6 +1485,37 @@ mod tests {
         assert_eq!(missing.code, EXIT_USAGE);
         let empty = parse(&args_of(&["--out="])).expect_err("要报错");
         assert_eq!(empty.code, EXIT_USAGE);
+    }
+
+    #[test]
+    fn parses_timeout_in_seconds() {
+        let args = parse(&args_of(&["--build", "app.py", "--timeout", "600"])).expect("解析");
+        assert_eq!(args.timeout, Some(600));
+        // 0 / 负数 / 拿毫秒当秒填，都按用法错误处理
+        for bad in ["0", "-5", "abc", "99999999"] {
+            let error = parse(&args_of(&["--build", "app.py", "--timeout", bad]))
+                .expect_err("要报错");
+            assert_eq!(error.code, EXIT_USAGE, "--timeout {bad}");
+        }
+    }
+
+    #[test]
+    fn tail_keeps_only_the_last_lines_and_trims_width() {
+        let mut tail = VecDeque::new();
+        for index in 0..TAIL_LINES + 10 {
+            push_tail(&mut tail, &format!("line {index}"));
+        }
+        assert_eq!(tail.len(), TAIL_LINES);
+        assert_eq!(tail.front().map(String::as_str), Some("line 10"));
+
+        push_tail(&mut tail, &"x".repeat(TAIL_WIDTH + 50));
+        let last = tail.back().expect("最后一行");
+        assert!(last.chars().count() <= TAIL_WIDTH + 1, "每行要截断");
+        assert!(last.ends_with('…'));
+
+        let before = tail.len();
+        push_tail(&mut tail, "   ");
+        assert_eq!(tail.len(), before, "空行不占位置");
     }
 
     #[test]

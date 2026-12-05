@@ -1,5 +1,5 @@
 use std::ffi::OsStr;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// 让子进程不要弹控制台窗口。
 ///
@@ -20,6 +20,77 @@ pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     silent(&mut command);
     command
+}
+
+/// 杀掉整棵进程树。
+///
+/// Nuitka 下面还挂着 scons、cl.exe、link.exe 一大票子进程，只终止直接子进程会
+/// 把编译留在后台继续跑——用户以为停了，CPU 还在满负荷，输出目录还会被写坏。
+#[cfg(windows)]
+pub(crate) fn kill_tree(pid: u32) {
+    let _ = command("taskkill.exe")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// 把子进程挂到「句柄一关就整树杀掉」的 Job 上。
+///
+/// `taskkill` 只覆盖「我们主动取消」这一条路；本进程被外部硬杀（任务管理器、
+/// agent 超时杀进程、控制台被关掉）时，Drop 不会执行，靠的就是这个 Job 内核兜底：
+/// 进程退出 → 句柄被内核关闭 → 整棵树跟着结束，不会留孤儿进程。
+#[cfg(windows)]
+pub(crate) struct JobGuard(windows::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for JobGuard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+/// 挂进 Job；系统不允许嵌套 Job 之类的场景返回 `None`，退回普通子进程。
+#[cfg(windows)]
+pub(crate) fn adopt_tree(child: &std::process::Child) -> Option<JobGuard> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
+    };
+    use windows::core::PCWSTR;
+
+    unsafe {
+        let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let configured = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+        .is_ok();
+        let assigned = configured
+            && AssignProcessToJobObject(job, HANDLE(child.as_raw_handle() as _)).is_ok();
+        if !assigned {
+            let _ = CloseHandle(job);
+            return None;
+        }
+        Some(JobGuard(job))
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn kill_tree(_pid: u32) {}
+
+#[cfg(not(windows))]
+pub(crate) fn adopt_tree(_child: &std::process::Child) -> Option<()> {
+    None
 }
 
 /// 标准 base64 编码（RFC 4648，带 `=` 填充）。
