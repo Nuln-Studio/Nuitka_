@@ -1063,16 +1063,18 @@ fn install_command(args: &Args, out: &mut Output) -> i32 {
         );
     }
 
+    // 显式 --install-dir 是一次性目标（CI 临时目录），不写回全局默认；沿用默认/配置时才持久化。
+    let persist = args.install_dir.is_none();
     match target {
         "msvc" => install_msvc(args, &base, &python_line, out),
-        _ => install_all(args, &base, &python_line, out),
+        _ => install_all(args, &base, &python_line, persist, out),
     }
 }
 
-fn install_all(args: &Args, base: &Path, python_line: &str, out: &mut Output) -> i32 {
+fn install_all(args: &Args, base: &Path, python_line: &str, persist: bool, out: &mut Output) -> i32 {
     out.line(&format!("安装根目录：{}", base.display()));
     out.line(&format!("目标 Python：{python_line}"));
-    let result = crate::nuitka::bootstrap::prepare(base, python_line, |event| {
+    let result = crate::nuitka::bootstrap::prepare(base, python_line, persist, |event| {
         match event.kind {
             "download" => out.line(&format!(
                 "[下载] {} · {} · {}/{} · {:.1} MB/s",

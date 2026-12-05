@@ -193,7 +193,7 @@ async fn prepare_env(app: AppHandle, base: String, python: String) -> Result<Env
     let python_line = python.clone();
 
     let prepared = tauri::async_runtime::spawn_blocking(move || {
-        nuitka::bootstrap::prepare(&dir, &python_line, |event| {
+        nuitka::bootstrap::prepare(&dir, &python_line, true, |event| {
             let _ = handle.emit("env-progress", event);
         })
     })

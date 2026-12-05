@@ -573,13 +573,17 @@ fn download_winlibs<F: FnMut(PrepareEvent)>(
 pub(crate) fn prepare<F: FnMut(PrepareEvent)>(
     base: &Path,
     python_line: &str,
+    persist: bool,
     mut progress: F,
 ) -> Result<Ready, String> {
     let python_version =
         parse_python_line(python_line).ok_or_else(|| format!("不支持的 Python 版本：{python_line}"))?;
     // 同一个安装目录只允许一个流程在跑
     let _guard = lock::acquire(base)?;
-    paths::set_base(base)?;
+    // 只有用户选定的长期目录才写回全局配置；CI 显式给的一次性目录不落盘，避免污染默认安装根。
+    if persist {
+        paths::set_base(base)?;
+    }
 
     let python_home = base.join("python").join(python_line);
     // managed 是程序自己管的便携解释器；复用本机解释器时 python 会指向别处
