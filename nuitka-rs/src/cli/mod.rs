@@ -55,6 +55,7 @@ Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开�
   --preview               只打印将要执行的 Nuitka 命令，不打包
   --preset <名字>         套用 exe 同目录 presets\\ 里的预设
   --listPresets           列出可用预设（首次运行会生成内置预设）
+  --install <目标>        安装环境：all（Python+Nuitka+编译器一体）/ msvc（单独装 MSVC）
   --useConfig <路径>      读取 JSON 配置（文件，或包含配置的目录）
   --saveConfig <路径>     把当前生效配置保存成 JSON（文件，或目录）
   --help, -h              显示本帮助
@@ -73,6 +74,11 @@ Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开�
   --no-degrade            不按内存自动降级
   --no-download           Nuitka 不自动下载缺失组件
   --timeout <秒>          总时长上限，到点连 Nuitka 的进程树一起结束（默认不限）
+
+安装选项（配合 --install）：
+  --install-dir <目录>    安装根目录（不给用默认私有目录；CI 可指临时目录）
+  --python-ver <3.12>    指定 Python 小版本（3.11 / 3.12 / 3.13 / 3.14）
+  --yes, -y               非交互：缺权限直接失败，不等待人工确认
 
 高级参数（可重复的项可以写多次）：
   --plugin <名字>         启用 Nuitka 插件（pyside6 / pyqt6 / tk-inter …）
@@ -101,6 +107,9 @@ Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开�
   nuitka-rs.exe --useConfig 打包配置.json --build app.py
   nuitka-rs.exe --saveConfig dist\\配置.json --build app.py --onefile
   nuitka-rs.exe --scan --json
+  nuitka-rs.exe --install all --yes
+  nuitka-rs.exe --install all --python-ver 3.12 --install-dir D:\\ci\\env --yes
+  nuitka-rs.exe --install msvc --yes
 
 退出码：0 成功 · 2 用法错误 · 3 配置错误 · 10 缺 Python · 11 缺 Nuitka
         12 缺编译器 · 13 入口脚本不存在 · 14 环境未验证（--check --strict）
@@ -161,6 +170,10 @@ struct Args {
     smoke: Option<bool>,
     degrade: Option<bool>,
     download: Option<bool>,
+    install: Option<String>,
+    install_dir: Option<PathBuf>,
+    python_ver: Option<String>,
+    yes: bool,
 }
 
 #[derive(Debug)]
@@ -430,6 +443,19 @@ fn parse(raw: &[OsString]) -> CliResult<Args> {
             "--no-download" => {
                 reject_inline(&key, &inline)?;
                 args.download = Some(false);
+            }
+            "--install" => {
+                args.install = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--install-dir" => {
+                args.install_dir = Some(PathBuf::from(next_value(raw, &mut index, inline, &key)?));
+            }
+            "--python-ver" => {
+                args.python_ver = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--yes" | "-y" => {
+                reject_inline(&key, &inline)?;
+                args.yes = true;
             }
             other if other.starts_with('-') => {
                 return Err(CliError::usage(format!(
@@ -985,6 +1011,158 @@ fn check_command(args: &Args, out: &mut Output) -> i32 {
     code
 }
 
+/// `--install <目标>`：CI 一条命令把环境装好。
+///
+/// 目前只认 `all`（Python + Nuitka + 编译器一体，已有组件自动跳过）和 `msvc`（单独装 MSVC）。
+/// `--install-dir <目录>` 指定安装根目录；不给就用默认私有目录。
+/// `--python-ver <3.12>` 指定 Python 小版本；`--yes` 非交互，缺权限直接失败不弹确认。
+fn install_command(args: &Args, out: &mut Output) -> i32 {
+    let target = args.install.as_deref().unwrap_or("all").trim();
+    if target != "all" && target != "msvc" {
+        return report_failure(
+            out,
+            args.json,
+            EXIT_USAGE,
+            &format!("--install 只支持 all 或 msvc，收到：{target}"),
+        );
+    }
+
+    // 安装根目录：显式 --install-dir 优先，否则用配置里选过的或默认私有目录。
+    let base = match &args.install_dir {
+        Some(dir) => dir.clone(),
+        None => match crate::nuitka::paths::base() {
+            Some(dir) => dir,
+            None => {
+                return report_failure(out, args.json, EXIT_ENVIRONMENT, "找不到 LOCALAPPDATA，无法确定安装目录");
+            }
+        },
+    };
+
+    // Python 小版本：--python-ver 优先，否则沿用已选/默认。
+    let python_line = match &args.python_ver {
+        Some(line) => {
+            if crate::nuitka::bootstrap::parse_python_line(line).is_none() {
+                return report_failure(
+                    out,
+                    args.json,
+                    EXIT_USAGE,
+                    &format!("不支持的 Python 版本：{line}（可用 3.11 / 3.12 / 3.13 / 3.14）"),
+                );
+            }
+            line.trim().to_string()
+        }
+        None => crate::nuitka::bootstrap::selected_python_line(),
+    };
+
+    if let Err(error) = std::fs::create_dir_all(&base) {
+        return report_failure(
+            out,
+            args.json,
+            EXIT_ENVIRONMENT,
+            &format!("创建安装目录失败：{error}"),
+        );
+    }
+
+    match target {
+        "msvc" => install_msvc(args, &base, &python_line, out),
+        _ => install_all(args, &base, &python_line, out),
+    }
+}
+
+fn install_all(args: &Args, base: &Path, python_line: &str, out: &mut Output) -> i32 {
+    out.line(&format!("安装根目录：{}", base.display()));
+    out.line(&format!("目标 Python：{python_line}"));
+    let result = crate::nuitka::bootstrap::prepare(base, python_line, |event| {
+        match event.kind {
+            "download" => out.line(&format!(
+                "[下载] {} · {} · {}/{} · {:.1} MB/s",
+                event.stage,
+                event.detail,
+                event.bytes,
+                event.total,
+                event.speed / 1_048_576.0
+            )),
+            "log" => out.line(&event.detail),
+            _ => out.line(&format!("[{}] {}", event.stage, event.detail)),
+        }
+    });
+
+    match result {
+        Ok(ready) => {
+            if args.json {
+                let payload = serde_json::json!({
+                    "schema": 1,
+                    "ok": true,
+                    "exit": EXIT_OK,
+                    "kind": "install",
+                    "target": "all",
+                    "nuitka": ready.nuitka,
+                    "verified": ready.verified,
+                    "detail": ready.detail,
+                });
+                out.data(&serde_json::to_string_pretty(&payload).unwrap_or_default());
+            } else {
+                out.data(&format!("环境就绪：Nuitka {} · {}", ready.nuitka, ready.detail));
+            }
+            EXIT_OK
+        }
+        Err(error) => report_failure(out, args.json, EXIT_ENVIRONMENT, &format!("环境安装失败：{error}")),
+    }
+}
+
+fn install_msvc(args: &Args, base: &Path, python_line: &str, out: &mut Output) -> i32 {
+    let python = crate::nuitka::bootstrap::parse_python_line(python_line)
+        .unwrap_or(python_discovery::PyVersion::new(3, 12, 0));
+    out.line(&format!("安装根目录：{}", base.display()));
+    out.line("目标：MSVC C++ 生成工具（需要管理员权限）");
+    let result = crate::nuitka::msvc_install::install(base, python, |event| {
+        match event.kind {
+            "download" => out.line(&format!(
+                "[下载] {} · {} · {}/{} · {:.1} MB/s",
+                event.stage,
+                event.detail,
+                event.bytes,
+                event.total,
+                event.speed / 1_048_576.0
+            )),
+            "log" => out.line(&event.detail),
+            _ => out.line(&format!("[{}] {}", event.stage, event.detail)),
+        }
+    });
+
+    match result {
+        Ok(outcome) => {
+            let method = outcome.method;
+            let toolset = outcome.toolset;
+            let reboot = outcome.need_reboot;
+            if args.json {
+                let payload = serde_json::json!({
+                    "schema": 1,
+                    "ok": true,
+                    "exit": EXIT_OK,
+                    "kind": "install",
+                    "target": "msvc",
+                    "method": method,
+                    "toolset": toolset,
+                    "need_reboot": reboot,
+                });
+                out.data(&serde_json::to_string_pretty(&payload).unwrap_or_default());
+            } else {
+                out.data(&format!(
+                    "MSVC 安装完成：{method} · 工具集 {}{}",
+                    if toolset.is_empty() { "未扫到" } else { &toolset },
+                    if reboot { "（需重启生效）" } else { "" }
+                ));
+            }
+            EXIT_OK
+        }
+        Err(error) => {
+            let prefix = if args.yes { "非交互模式下安装失败" } else { "MSVC 安装失败" };
+            report_failure(out, args.json, EXIT_ENVIRONMENT, &format!("{prefix}：{error}"))
+        }
+    }
+}
+
 fn display_width(text: &str) -> usize {
     // 中日韩字符占两列，按字符数算会让中文预设名的对齐全歪
     text.chars()
@@ -1393,6 +1571,9 @@ pub fn run(raw: &[OsString]) -> i32 {
     }
     if args.list_presets {
         return list_presets_command(&args, &mut out);
+    }
+    if args.install.is_some() {
+        return install_command(&args, &mut out);
     }
 
     let needs_config = args.use_config.is_some()
