@@ -76,7 +76,8 @@ if ($LASTEXITCODE -ne 0) { throw "--listPresets 退出码 $LASTEXITCODE" }
 $presetRaw = & $exe --listPresets --json
 if ($LASTEXITCODE -ne 0) { throw "--listPresets --json 退出码 $LASTEXITCODE" }
 $presets = ($presetRaw -join "`n") | ConvertFrom-Json
-if (-not ($presets | Where-Object { $_.name -eq "console-tool" -and $_.valid })) {
+if (-not $presets.presets) { throw "--listPresets --json 里没有 presets 数组" }
+if (-not ($presets.presets | Where-Object { $_.name -eq "console-tool" -and $_.valid })) {
     throw "缺少可用的 console-tool 预设"
 }
 $presetPreview = & $exe --preset gui-pyside6 --build $script --preview
