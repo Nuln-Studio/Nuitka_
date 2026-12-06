@@ -64,7 +64,7 @@ print("hello")
 ./nuitka-rs.exe --build hello.py --onefile --console --preview --out dist
 ```
 
-机器可读结果（给脚本 / 插件解析）加 `--json`，进度走 stderr，结果走 stdout：
+机器可读结果（给脚本 / 插件解析）加 `--json`，进度走 stderr，结果走 stdout（哪些命令支持它、能跟哪些参数叠，见第 7 节）：
 
 
 
@@ -322,3 +322,55 @@ print("hello")
 
 `kind` 取值：`success` / `cancelled` / `timeout` / `compile_failed` / `smoke_missing` / `smoke_crashed` / `no_product`。
 `tail` 只带最后 20 行（每行截到 400 字），要看完整输出读 `log` 指向的文件。
+
+## 7. `--json` 能跟谁拼
+
+一句话：`--json` 是**输出格式开关，不是命令**，也不挑位置——放最前面和放最后面效果一样。它只改「结果长什么样」，不改程序行为、不改退出码。
+
+### 7.1 哪些命令吃它
+
+| 命令 | 支持 | 输出的顶层字段 |
+| --- | --- | --- |
+| `--help` | 是 | `commands` / `options` / `groups` / `examples` / `exit_codes` / `features` |
+| `--version` | 是 | `tool` / `version` / `os` / `arch` / `schema` / `features` |
+| `--scan` | 是 | `status`（就绪度、Python、Nuitka、编译器） |
+| `--check` | 是 | `ready` / `verified` / `level` / `missing[]` / `hint` |
+| `--listPresets` | 是 | `count` / `dir` / `presets[]` |
+| `--preview`（配 `--build`） | 是 | `command`（拼好的完整命令行） |
+| `--build` | 是 | `ok` / `exit` / `kind` / `target` / `seconds` / `detail` / `log` / `tail[]` / `escaped_to` / `notices[]` |
+| `--useConfig` / `--saveConfig` | 是 | 同 `--build`（这俩只是换了参数来源，最后照样执行） |
+| `--path add\|remove\|status` | 是 | `kind:"path"` / `action` / `dir` / `registered` / `changed` / `expand` / `entries` / `length` |
+| `--install` | 是 | 形状同 `--build`；成功路径没在文档里实测（会真下载几百 MB），失败/用法错误一样吐 JSON |
+
+结论：**0.3.5 里所有带输出的命令都吃 `--json`**，不用记「哪条能用哪条不能用」。
+
+### 7.2 能叠的参数
+
+- 打包参数随便叠，`--json` 只负责最后那一下序列化：
+  `./nuitka-rs.exe --build app.py --onefile --windowed --icon app.ico --out dist --json`
+- `--preview` + `--json`：不出产物，只回拼好的命令行，适合先看再跑
+- `--useConfig` + `--json`：参数从 JSON 读，结果照样是 JSON
+- `--timeout` / `--no-smoke` / `--jobs` / `--extra` / `--name` / `--out` 与 `--json` 互不干扰
+- `--quiet` + `--json`：`--quiet` 只压 stderr 上的过程信息，JSON 内容一个字不变
+- `--out-file result.json` + `--json`：屏幕照常输出，同时由程序自己写一份（缩进 JSON、UTF-8 带 BOM）
+
+### 7.3 三条容易踩的
+
+1. **`--json` 单独出现会报错**（退出码 2）：它不是命令，得跟一条真命令。好在这时候吐的也是 JSON——`{"ok":false,"error":"没有指定命令",...}`，脚本照样能解析。
+2. **用法错误也吐 JSON**。参数拼错（`--hlep`）、`--install` 给了非法值，带 `--json` 后拿到的仍是结构化结果。所以脚本里可以一律加 `--json`，不必先判断「这条支不支持」。
+3. **stdout 里全是 JSON，别往里塞别的**。Nuitka 自己的日志和进度一律走 stderr；要存文件用 `--out-file`，别用 `| Out-File`——管道按控制台代码页（中文系统多半 936）解码 UTF-8，中文会成乱码，而且默认写成 UTF-16。注意 stdout 是缩进多行的 JSON，不是压成一行。
+
+### 7.4 一段能直接抄的
+
+```powershell
+# 门禁：不通过就装环境，装完再验一次
+./nuitka-rs.exe --check --json --out-file check.json
+if ($LASTEXITCODE -ne 0) { ./nuitka-rs.exe --install all --yes --json }
+
+# 先看要执行什么，再真跑
+./nuitka-rs.exe --preview --build hello.py --onefile --json
+./nuitka-rs.exe --build hello.py --onefile --no-smoke --out dist --json --out-file build.json
+
+# 查环境变量里那条命令行入口在不在
+./nuitka-rs.exe --path status --json
+```

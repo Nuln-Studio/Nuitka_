@@ -59,7 +59,7 @@ nuitka-rs.exe --build hello.py --onefile --console --preview --out dist
 ```
 
 For a machine-readable result (scripts and plugins), add `--json`: progress goes to stderr, the
-result to stdout:
+result to stdout (which commands accept it and what it stacks with: see section 7):
 
 ```
 nuitka-rs.exe --build hello.py --onefile --console --no-smoke --out dist --json
@@ -307,3 +307,66 @@ precisely:
 `smoke_crashed` / `no_product`.
 `tail` holds only the last 20 lines (400 characters each); read the file `log` points at for the
 full output.
+
+## 7. What `--json` can be combined with
+
+In one sentence: `--json` is an **output-format switch, not a command**, and it does not care about
+position — putting it first or last gives the same result. It only changes what the result *looks
+like*; it never changes behavior or exit codes.
+
+### 7.1 Which commands accept it
+
+| Command | Supported | Top-level fields in the output |
+| --- | --- | --- |
+| `--help` | yes | `commands` / `options` / `groups` / `examples` / `exit_codes` / `features` |
+| `--version` | yes | `tool` / `version` / `os` / `arch` / `schema` / `features` |
+| `--scan` | yes | `status` (readiness, Python, Nuitka, compiler) |
+| `--check` | yes | `ready` / `verified` / `level` / `missing[]` / `hint` |
+| `--listPresets` | yes | `count` / `dir` / `presets[]` |
+| `--preview` (with `--build`) | yes | `command` (the fully assembled command line) |
+| `--build` | yes | `ok` / `exit` / `kind` / `target` / `seconds` / `detail` / `log` / `tail[]` / `escaped_to` / `notices[]` |
+| `--useConfig` / `--saveConfig` | yes | same as `--build` (they only change where arguments come from) |
+| `--path add\|remove\|status` | yes | `kind:"path"` / `action` / `dir` / `registered` / `changed` / `expand` / `entries` / `length` |
+| `--install` | yes | same shape as `--build`; the success path is not exercised in this doc (it really downloads hundreds of MB), but failures and usage errors still emit JSON |
+
+Bottom line: **in 0.3.5 every command that produces output accepts `--json`**, so you do not have to
+remember which ones do.
+
+### 7.2 Flags it stacks with
+
+- Build flags are free to pile up; `--json` only handles the final serialization:
+  `./nuitka-rs.exe --build app.py --onefile --windowed --icon app.ico --out dist --json`
+- `--preview` + `--json`: no artifact, just the assembled command line — good for looking before you leap
+- `--useConfig` + `--json`: arguments come from JSON, the result is still JSON
+- `--timeout` / `--no-smoke` / `--jobs` / `--extra` / `--name` / `--out` are unaffected by `--json`
+- `--quiet` + `--json`: `--quiet` only silences progress on stderr, the JSON is byte-for-byte the same
+- `--out-file result.json` + `--json`: the screen still gets the output, and the program writes its own
+  copy (indented JSON, UTF-8 with BOM)
+
+### 7.3 Three easy mistakes
+
+1. **`--json` on its own is an error** (exit code 2): it is not a command, so pair it with a real one.
+   The good news is that even this emits JSON — `{"ok":false,"error":"没有指定命令",...}` — so scripts
+   can still parse it.
+2. **Usage errors emit JSON too.** A misspelled flag (`--hlep`) or a bad `--install` value still comes
+   back structured when `--json` is present. So a script can always pass `--json` and skip the
+   "does this command support it?" check.
+3. **stdout is pure JSON, so put nothing else there.** Nuitka's own log and progress always go to
+   stderr; to save results use `--out-file`, not `| Out-File` — the pipe decodes UTF-8 with the
+   console code page (often 936 on Chinese Windows), so Chinese turns into garbage, and it writes
+   UTF-16 by default. Note that stdout is multi-line indented JSON, not one compressed line.
+
+### 7.4 A snippet you can copy
+
+```powershell
+# Gate: install the environment if it does not pass, then re-check
+./nuitka-rs.exe --check --json --out-file check.json
+if ($LASTEXITCODE -ne 0) { ./nuitka-rs.exe --install all --yes --json }
+
+# Look at what will run, then run it for real
+./nuitka-rs.exe --preview --build hello.py --onefile --json
+./nuitka-rs.exe --build hello.py --onefile --no-smoke --out dist --json --out-file build.json
+
+# Is the command-line entry on PATH?
+./nuitka-rs.exe --path status --json
+```
