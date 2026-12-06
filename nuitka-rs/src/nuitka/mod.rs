@@ -10,6 +10,7 @@ pub(crate) mod instance;
 pub(crate) mod lock;
 pub(crate) mod log;
 pub(crate) mod msvc_install;
+pub(crate) mod path_env;
 pub(crate) mod paths;
 pub(crate) mod presets;
 pub(crate) mod python_discovery;

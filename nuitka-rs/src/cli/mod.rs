@@ -100,6 +100,7 @@ struct Args {
     install_dir: Option<PathBuf>,
     python_ver: Option<String>,
     yes: bool,
+    path: Option<String>,
 }
 
 #[derive(Debug)]
@@ -372,6 +373,25 @@ fn parse(raw: &[OsString]) -> CliResult<Args> {
             }
             "--install" => {
                 args.install = Some(next_value(raw, &mut index, inline, &key)?);
+            }
+            "--path" => {
+                let value = match inline {
+                    Some(value) => value,
+                    None => match raw.get(index + 1) {
+                        Some(next) if !next.to_string_lossy().starts_with('-') => {
+                            index += 1;
+                            next.to_string_lossy().to_string()
+                        }
+                        _ => "status".to_string(),
+                    },
+                };
+                let action = value.trim().to_ascii_lowercase();
+                if !matches!(action.as_str(), "add" | "remove" | "status") {
+                    return Err(CliError::usage(format!(
+                        "--path 只支持 add / remove / status，收到：{value}"
+                    )));
+                }
+                args.path = Some(action);
             }
             "--install-dir" => {
                 args.install_dir = Some(PathBuf::from(next_value(raw, &mut index, inline, &key)?));
@@ -1117,6 +1137,81 @@ fn install_msvc(args: &Args, base: &Path, python_line: &str, out: &mut Output) -
     }
 }
 
+/// `--path`：把 exe 目录写进 HKCU\Environment 的 Path，用户在任意终端能直接敲 `nuitka-rs`。
+/// 只动当前用户，不碰系统 PATH、不要管理员；`--path remove` 原样撤回。
+fn path_command(args: &Args, out: &mut Output) -> i32 {
+    let action = args.path.as_deref().unwrap_or("status");
+    let Some(dir) = config::program_dir() else {
+        return report_failure(out, args.json, EXIT_ENVIRONMENT, "定位不到程序目录");
+    };
+    let result = match action {
+        "add" => nuitka::path_env::add(&dir),
+        "remove" => nuitka::path_env::remove(&dir),
+        _ => nuitka::path_env::status(&dir),
+    };
+    let status = match result {
+        Ok(status) => status,
+        Err(error) => return report_failure(out, args.json, EXIT_ENVIRONMENT, &error),
+    };
+
+    if args.json {
+        let payload = serde_json::json!({
+            "tool": spec::TOOL,
+            "schema": spec::SCHEMA,
+            "ok": true,
+            "exit": EXIT_OK,
+            "kind": "path",
+            "action": action,
+            "dir": status.dir,
+            "registered": status.registered,
+            "changed": status.changed,
+            "expand": status.expand,
+            "entries": status.entries,
+            "length": status.length,
+            "note": "改完 PATH 要新开一个终端才生效",
+        });
+        out.data(&serde_json::to_string_pretty(&payload).unwrap_or_default());
+        return EXIT_OK;
+    }
+
+    match action {
+        "add" => {
+            if status.changed {
+                out.data(&format!(
+                    "已加入用户 PATH：{}\n新开一个终端就能直接敲 nuitka-rs --check（当前这个窗口不会变）",
+                    status.dir
+                ));
+            } else {
+                out.data(&format!("已经在用户 PATH 里，没有重复添加：{}", status.dir));
+            }
+        }
+        "remove" => {
+            if status.changed {
+                out.data(&format!(
+                    "已从用户 PATH 移除：{}\n新开的终端才会变回去",
+                    status.dir
+                ));
+            } else {
+                out.data(&format!("本来就不在用户 PATH 里：{}", status.dir));
+            }
+        }
+        _ => {
+            if status.registered {
+                out.data(&format!(
+                    "命令行入口：已加入（{}）\nPATH 里现在 {} 条，共 {} 个字符",
+                    status.dir, status.entries, status.length
+                ));
+            } else {
+                out.data(&format!(
+                    "命令行入口：未加入\n不想每次敲 .\\nuitka-rs.exe 的话跑一次：nuitka-rs.exe --path add\n目录：{}",
+                    status.dir
+                ));
+            }
+        }
+    }
+    EXIT_OK
+}
+
 fn list_presets_command(args: &Args, out: &mut Output) -> i32 {
     if let Err(error) = nuitka::presets::seed() {
         out.line(&format!("[提示] 预设目录初始化失败：{error}"));
@@ -1555,6 +1650,9 @@ pub fn run(raw: &[OsString]) -> i32 {
     }
     if args.install.is_some() {
         return install_command(&args, &mut out);
+    }
+    if args.path.is_some() {
+        return path_command(&args, &mut out);
     }
 
     let needs_config = args.use_config.is_some()
