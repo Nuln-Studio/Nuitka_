@@ -18,6 +18,8 @@ use crate::nuitka::python_discovery::{self, Policy};
 use crate::nuitka::settings::{self as config, Bundle, Form};
 use crate::nuitka::{EnvStatus, Report, scangcc, scanmsvc, scannuitka};
 
+mod spec;
+
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_USAGE: i32 = 2;
 pub const EXIT_CONFIG: i32 = 3;
@@ -42,82 +44,6 @@ pub const EXIT_NO_PRODUCT: i32 = 37;
 const CONFIG_SUFFIX: &str = "-配置.json";
 const DEFAULT_CONFIG_NAME: &str = "nuitka-config.json";
 
-const HELP: &str = "\
-Nuitka++ 命令行（同一个 exe：带参数即命令行，不带参数打开界面）
-
-用法：
-  nuitka-rs.exe <命令> [选项]
-
-命令：
-  --scan                  扫描 Python / Nuitka / 编译器，打印报告
-  --check                 只判断环境是否就绪，用退出码表达结果
-  --build <脚本.py>       打包脚本
-  --preview               只打印将要执行的 Nuitka 命令，不打包
-  --preset <名字>         套用 exe 同目录 presets\\ 里的预设
-  --listPresets           列出可用预设（首次运行会生成内置预设）
-  --install <目标>        安装环境：all（Python+Nuitka+编译器一体）/ msvc（单独装 MSVC）
-  --useConfig <路径>      读取 JSON 配置（文件，或包含配置的目录）
-  --saveConfig <路径>     把当前生效配置保存成 JSON（文件，或目录）
-  --help, -h              显示本帮助
-  --version, -V           显示版本
-
-打包选项（不填就用配置或默认值）：
-  --out <目录>            输出目录
-  --name <文件名>         产物名（不含扩展名）
-  --icon <图标.ico>       程序图标
-  --onefile | --standalone  单文件 / 单目录
-  --console | --windowed  显示 / 隐藏控制台窗口
-  --python <python.exe>   指定解释器
-  --compiler <值>         msvc、msvc:14.50、gcc、auto，或编译器安装路径
-  --extra <参数>          追加给 Nuitka 的原始参数
-  --no-smoke              打包后不试运行产物
-  --no-degrade            不按内存自动降级
-  --no-download           Nuitka 不自动下载缺失组件
-  --timeout <秒>          总时长上限，到点连 Nuitka 的进程树一起结束（默认不限）
-
-安装选项（配合 --install）：
-  --install-dir <目录>    安装根目录（不给用默认私有目录；CI 可指临时目录）
-  --python-ver <3.12>    指定 Python 小版本（3.11 / 3.12 / 3.13 / 3.14）
-  --yes, -y               非交互：缺权限直接失败，不等待人工确认
-
-高级参数（可重复的项可以写多次）：
-  --plugin <名字>         启用 Nuitka 插件（pyside6 / pyqt6 / tk-inter …）
-  --include-package <包>  强制包含某个包
-  --include-module <模块> 强制包含某个模块
-  --include-data-dir <源=目标>    把整个目录打进产物
-  --include-data-file <源=目标>   把单个文件打进产物
-  --uac-admin             启动时请求管理员权限
-  --uac-uiaccess          UI 辅助功能权限
-  --company <名称>        文件属性里的公司名
-  --product <名称>        文件属性里的产品名
-  --file-version <x.y.z.w>      文件版本
-  --product-version <x.y.z.w>   产品版本
-  --copyright <文本>      版权信息
-  --jobs <N>              并行编译线程数（1-128，默认按内存自动）
-  --no-compression        单文件不压缩
-  --lto / --no-lto        链接时优化开关
-
-输出：
-  --json                  机器可读结果（stdout 只出 JSON，进度改走 stderr）
-  --quiet, -q             不打印进度
-  --out-file <文件>       输出同时写入文件（留档、或在没有控制台的场景下看结果）
-
-示例：
-  nuitka-rs.exe --build app.py --onefile --out dist --windowed
-  nuitka-rs.exe --useConfig 打包配置.json --build app.py
-  nuitka-rs.exe --saveConfig dist\\配置.json --build app.py --onefile
-  nuitka-rs.exe --scan --json
-  nuitka-rs.exe --install all --yes
-  nuitka-rs.exe --install all --python-ver 3.12 --install-dir D:\\ci\\env --yes
-  nuitka-rs.exe --install msvc --yes
-
-退出码：0 成功 · 2 用法错误 · 3 配置错误 · 10 缺 Python · 11 缺 Nuitka
-        12 缺编译器 · 13 入口脚本不存在 · 14 环境未验证（--check --strict）
-        20 编译失败（Nuitka 非零退出）· 21 已取消 · 22 超时
-        30 指定 Python 不存在 · 31 图标不存在 · 32 图标非 .ico
-        33 输出目录创建失败 · 34 已有任务在跑 · 35 环境不兼容 / 进程起不来
-        36 产物自检失败（缺包或启动崩溃）· 37 编译成功但无产物
-";
 
 /// GUI 版靠这个判断该不该进命令行：只要出现以 `-` 开头的参数就走 CLI。
 pub fn looks_like_cli(args: &[OsString]) -> bool {
@@ -458,8 +384,12 @@ fn parse(raw: &[OsString]) -> CliResult<Args> {
                 args.yes = true;
             }
             other if other.starts_with('-') => {
+                let hint = match spec::suggest(other) {
+                    Some(candidate) => format!("，是不是 {candidate}？"),
+                    None => String::new(),
+                };
                 return Err(CliError::usage(format!(
-                    "不认识的参数：{other}（用 --help 看支持哪些）"
+                    "不认识的参数：{other}{hint}（用 --help 看支持哪些）"
                 )));
             }
             _ => {
@@ -986,11 +916,33 @@ fn check_code(status: &EnvStatus, strict: bool) -> i32 {
     EXIT_OK
 }
 
+/// 环境缺什么，按 `check_code` 的同一优先级只报第一件：修好它才有意义问下一件。
+fn missing_of(status: &EnvStatus) -> Vec<&'static str> {
+    if status.python_path.trim().is_empty() {
+        return vec!["python"];
+    }
+    if status.nuitka.contains("未找到") {
+        return vec!["nuitka"];
+    }
+    if !status.ready {
+        return vec!["compiler"];
+    }
+    Vec::new()
+}
+
 fn check_command(args: &Args, out: &mut Output) -> i32 {
     let status = nuitka::status();
     let code = check_code(&status, args.strict);
     if args.json {
-        match serde_json::to_string_pretty(&status) {
+        let mut payload = serde_json::to_value(&status)
+            .unwrap_or_else(|_| serde_json::Value::Object(serde_json::Map::new()));
+        if let serde_json::Value::Object(map) = &mut payload {
+            map.insert("schema".to_string(), serde_json::json!(spec::SCHEMA));
+            map.insert("ok".to_string(), serde_json::json!(code == EXIT_OK));
+            map.insert("exit".to_string(), serde_json::json!(code));
+            map.insert("missing".to_string(), serde_json::json!(missing_of(&status)));
+        }
+        match serde_json::to_string_pretty(&payload) {
             Ok(text) => out.data(&text),
             Err(error) => {
                 out.error(&format!("编码 JSON 失败：{error}"));
@@ -1165,20 +1117,21 @@ fn install_msvc(args: &Args, base: &Path, python_line: &str, out: &mut Output) -
     }
 }
 
-fn display_width(text: &str) -> usize {
-    // 中日韩字符占两列，按字符数算会让中文预设名的对齐全歪
-    text.chars()
-        .map(|ch| if (ch as u32) < 0x7f { 1 } else { 2 })
-        .sum()
-}
-
 fn list_presets_command(args: &Args, out: &mut Output) -> i32 {
     if let Err(error) = nuitka::presets::seed() {
         out.line(&format!("[提示] 预设目录初始化失败：{error}"));
     }
     let presets = nuitka::presets::list();
     if args.json {
-        match serde_json::to_string_pretty(&presets) {
+        let payload = serde_json::json!({
+            "tool": spec::TOOL,
+            "schema": spec::SCHEMA,
+            "ok": true,
+            "dir": nuitka::presets::dir_string(),
+            "count": presets.len(),
+            "presets": presets,
+        });
+        match serde_json::to_string_pretty(&payload) {
             Ok(text) => out.data(&text),
             Err(error) => {
                 out.error(&format!("编码 JSON 失败：{error}"));
@@ -1197,11 +1150,11 @@ fn list_presets_command(args: &Args, out: &mut Output) -> i32 {
     out.data(&format!("预设目录：{}", nuitka::presets::dir_string()));
     let width = presets
         .iter()
-        .map(|preset| display_width(&preset.title))
+        .map(|preset| spec::display_width(&preset.title))
         .max()
         .unwrap_or(0);
     for preset in &presets {
-        let pad = " ".repeat(width.saturating_sub(display_width(&preset.title)));
+        let pad = " ".repeat(width.saturating_sub(spec::display_width(&preset.title)));
         if preset.valid {
             out.data(&format!(
                 "  {}{}  {}",
@@ -1266,7 +1219,7 @@ fn save_config(args: &Args, effective: &Effective, out: &mut Output) -> CliResul
     Ok(path)
 }
 
-fn config_summary(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
+fn config_summary(args: &Args, effective: &Effective, saved: Option<&Path>, out: &mut Output) -> i32 {
     for warning in &effective.warnings {
         out.line(&format!("[提示] {warning}"));
     }
@@ -1279,7 +1232,17 @@ fn config_summary(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
             python: effective.python.clone(),
             compiler: effective.compiler_path.clone(),
         };
-        match serde_json::to_string_pretty(&payload) {
+        let mut value = serde_json::to_value(&payload)
+            .unwrap_or_else(|_| serde_json::Value::Object(serde_json::Map::new()));
+        if let Some(path) = saved
+            && let serde_json::Value::Object(map) = &mut value
+        {
+            map.insert(
+                "saved_to".to_string(),
+                serde_json::json!(path.display().to_string()),
+            );
+        }
+        match serde_json::to_string_pretty(&value) {
             Ok(text) => out.data(&text),
             Err(error) => {
                 out.error(&format!("编码 JSON 失败：{error}"));
@@ -1300,9 +1263,11 @@ fn report_failure(out: &mut Output, json: bool, code: i32, message: &str) -> i32
     out.error(message);
     if json {
         let payload = serde_json::json!({
-            "schema": 1,
+            "tool": spec::TOOL,
+            "schema": spec::SCHEMA,
             "ok": false,
             "exit": code,
+            "kind": spec::kind_of(code),
             "error": message,
             "log": log_path(),
         });
@@ -1384,17 +1349,27 @@ fn build_command(args: &Args, effective: &Effective, out: &mut Output) -> i32 {
     }
 
     if args.preview {
+        let command = build::command_line(&request);
         if args.json {
             let payload = serde_json::json!({
+                "tool": spec::TOOL,
+                "schema": spec::SCHEMA,
                 "ok": true,
-                "command": build::command_line(&request),
+                "exit": EXIT_OK,
+                "kind": "preview",
+                "script": request.script,
+                "out_dir": request.out_dir,
+                "onefile": request.onefile,
+                "console": request.console,
+                "compiler": request.compiler,
+                "command": command,
             });
             match serde_json::to_string_pretty(&payload) {
                 Ok(text) => out.data(&text),
                 Err(error) => return report_failure(out, false, EXIT_USAGE, &error.to_string()),
             }
         } else {
-            out.data(&build::command_line(&request));
+            out.data(&command);
         }
         return EXIT_OK;
     }
@@ -1537,11 +1512,7 @@ pub fn run(raw: &[OsString]) -> i32 {
 
     let args = match parse(raw) {
         Ok(args) => args,
-        Err(error) => {
-            eprintln!("[错误] {}", error.message);
-            eprintln!("用 --help 查看用法。");
-            return error.code;
-        }
+        Err(error) => return fail_parse(raw, &error),
     };
 
     let mut out = match Output::new(args.out_file.as_deref(), args.quiet, args.json) {
@@ -1553,16 +1524,24 @@ pub fn run(raw: &[OsString]) -> i32 {
     };
 
     if args.help {
-        out.data(HELP);
+        if args.json {
+            out.data(&spec::help_json_text());
+        } else {
+            out.data(&spec::help_text());
+        }
         return EXIT_OK;
     }
     if args.version {
-        out.data(&format!(
-            "Nuitka++ {}（{} {}）",
-            env!("CARGO_PKG_VERSION"),
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        ));
+        if args.json {
+            out.data(&spec::version_json_text());
+        } else {
+            out.data(&format!(
+                "Nuitka++ {}（{} {}）",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            ));
+        }
         return EXIT_OK;
     }
     if args.scan {
@@ -1585,9 +1564,18 @@ pub fn run(raw: &[OsString]) -> i32 {
         || args.preview;
     if !needs_config {
         if args.json {
-            out.data(&serde_json::json!({ "ok": false, "exit": EXIT_USAGE }).to_string());
+            let payload = serde_json::json!({
+                "tool": spec::TOOL,
+                "schema": spec::SCHEMA,
+                "ok": false,
+                "exit": EXIT_USAGE,
+                "error": "没有指定命令",
+                "hint": "用 --help 看命令，用 --help --json 取参数清单",
+            });
+            out.data(&serde_json::to_string_pretty(&payload).unwrap_or_default());
+        } else {
+            out.data(&spec::help_text());
         }
-        out.data(HELP);
         return EXIT_USAGE;
     }
 
@@ -1596,16 +1584,42 @@ pub fn run(raw: &[OsString]) -> i32 {
         Err(error) => return report_failure(&mut out, args.json, error.code, &error.message),
     };
 
-    if args.save_config.is_some()
-        && let Err(error) = save_config(&args, &effective, &mut out)
-    {
-        return report_failure(&mut out, args.json, error.code, &error.message);
+    let mut saved: Option<PathBuf> = None;
+    if args.save_config.is_some() {
+        match save_config(&args, &effective, &mut out) {
+            Ok(path) => saved = Some(path),
+            Err(error) => return report_failure(&mut out, args.json, error.code, &error.message),
+        }
     }
 
     if args.build.is_some() || args.preview {
         return build_command(&args, &effective, &mut out);
     }
-    config_summary(&args, &effective, &mut out)
+    config_summary(&args, &effective, saved.as_deref(), &mut out)
+}
+
+/// `--json` 时用法错误也要吐 JSON：调用方（CI、插件）不该为「参数写错」多写一条文本解析。
+fn wants_json(raw: &[OsString]) -> bool {
+    raw.iter().any(|arg| arg.to_string_lossy() == "--json")
+}
+
+fn fail_parse(raw: &[OsString], error: &CliError) -> i32 {
+    if wants_json(raw) {
+        let payload = serde_json::json!({
+            "tool": spec::TOOL,
+            "schema": spec::SCHEMA,
+            "ok": false,
+            "exit": error.code,
+            "error": error.message,
+            "hint": "用 --help --json 取参数清单",
+        });
+        if let Ok(text) = serde_json::to_string_pretty(&payload) {
+            println!("{text}");
+        }
+    }
+    eprintln!("[错误] {}", error.message);
+    eprintln!("用 --help 查看用法。");
+    error.code
 }
 
 #[cfg(test)]
@@ -1928,6 +1942,44 @@ mod tests {
             check_code(&base(true, false, "C:\\py\\python.exe", "Nuitka 4.1"), true),
             EXIT_UNVERIFIED
         );
+    }
+
+    #[test]
+    fn json_usage_errors_stay_machine_readable() {
+        assert!(wants_json(&args_of(&["--hlep", "--json"])));
+        assert!(!wants_json(&args_of(&["--hlep"])));
+        let error = parse(&args_of(&["--hlep"])).expect_err("要报错");
+        assert_eq!(error.code, EXIT_USAGE);
+        assert!(
+            error.message.contains("--help"),
+            "拼错的参数要给建议：{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn missing_reports_only_the_first_blocker() {
+        let base = |ready: bool, python: &str, nuitka: &str| EnvStatus {
+            ready,
+            verified: false,
+            level: "可用".to_string(),
+            python: "Python 3.12".to_string(),
+            python_path: python.to_string(),
+            nuitka: nuitka.to_string(),
+            compiler: "MSVC 14.50".to_string(),
+            compiler_kind: "msvc:14.50".to_string(),
+            hint: String::new(),
+        };
+        assert_eq!(missing_of(&base(false, "", "")), vec!["python"]);
+        assert_eq!(
+            missing_of(&base(false, "C:\\py\\python.exe", "未找到 Nuitka")),
+            vec!["nuitka"]
+        );
+        assert_eq!(
+            missing_of(&base(false, "C:\\py\\python.exe", "Nuitka 4.1")),
+            vec!["compiler"]
+        );
+        assert!(missing_of(&base(true, "C:\\py\\python.exe", "Nuitka 4.1")).is_empty());
     }
 
     #[test]
