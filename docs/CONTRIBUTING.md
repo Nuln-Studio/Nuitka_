@@ -36,9 +36,15 @@
 | 命令                               | 在哪跑          | 要求                                               |
 | -------------------------------- | ------------ | ------------------------------------------------ |
 | `cargo build`                    | `nuitka-rs/` | 无 error，不新增 warning                              |
-| `cargo test --lib`               | `nuitka-rs/` | 全过（当前 176 个）                                     |
+| `cargo test --lib`               | `nuitka-rs/` | 全过（当前 192 个）                                     |
 | `cargo clippy --all-targets -- -D warnings` | `nuitka-rs/` | 必须全绿（CI 也跑这一条） |
-| `node --check src/ui/web/app.js` | `nuitka-rs/` | 动了前端就必须跑                                         |
+| 前端 JS 语法检查 | `nuitka-rs/` | 动了前端就必须跑，命令见下方 |
+
+前端改动时逐个检查 JS 语法：
+
+```powershell
+Get-ChildItem src/ui/web/js -Filter *.js | ForEach-Object { node --check $_.FullName }
+```
 
 要真编出 exe 的测试默认跳过，本机环境齐全时再跑：
 
@@ -91,7 +97,7 @@ scope 常用值：`bootstrap`、`toolchain`、`scanmsvc`、`scangcc`、`scannuit
 
 * **中文为主，英文同名加 `.Eng.md`**（`README.Eng.md`、`CONTRIBUTING.Eng.md`）。两个文件顶部要互相链接，改一个必须改另一个。
 
-* 界面改动请同时改 `src/ui/web` 那一套（`index.html`、`style.css`、`app.js`），并附前后截图到 `docs/screenshots/`。
+* 界面改动请同时改 `src/ui/web` 那一套（`index.html`、`style.css`、`js/`、`views/`、`styles/`、`contrib/`），并附前后截图到 `docs/screenshots/`。
 
 ## 不要提交的文件
 

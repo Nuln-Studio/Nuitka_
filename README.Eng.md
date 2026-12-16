@@ -3,6 +3,8 @@
 **查看中文文档**：
 [中文](README.md)
 
+**Current version: 0.4.0-1 (Beta)** · Graph programming mode is live
+
 <!-- Tech stack -->
 [![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-2.0-24C8DB.svg?logo=tauri&style=flat-square&labelColor=555)](https://tauri.app/)
@@ -36,7 +38,7 @@
 
 The core is [Nuitka](https://nuitka.net/); the shell is Tauri 2 + Rust.
 
-No need to memorize flags: pick a script, pick an output directory, hit Start (modular parameter blocks coming later).
+After the environment check, choose Standard Mode or Graph Programming Mode. If you don't want to memorize flags, use graph mode: drag blocks onto the canvas and copy the generated command from the right-hand panel; the standard form stays available.
 
 ![Config page](docs/screenshots/config.png)
 
@@ -45,11 +47,13 @@ No need to memorize flags: pick a script, pick an output directory, hit Start (m
 - **Environment self-check**: detects Python / Nuitka / MSVC / winlibs gcc and fills in whatever is missing (downloads portable Python, installs Nuitka from a mirror, triggers a winlibs download, or performs an unattended MSVC install)
 - **Real compile verification**: after setup, it actually compiles and runs a hello program. Only a successful run counts as "Excellent"; a version check alone is at best "Pending verification"
 - **One-click build**: single-file exe or standalone directory, with custom icon, console-window toggle, extra arguments, and data files/directories (qss / config / asset folders)
+- **Graph programming mode (0.4.0-1 Beta)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
+- **Two-way mode sync**: blocks carry back into the standard form; `extra` arguments in the form become blocks where possible; preset management and config import/export still live under Complete Settings
 - **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
 - **Post-build smoke run**: launches the product once; missing modules or an instant crash are reported with the reason instead of "build succeeded but double-click does nothing"
 - **Progress, not log spam**: during the build you get a progress ring plus stage text; errors surface in a dialog with the reason, and full output goes to `nuitka-rs.log` next to the executable
 - **Chinese-path rescue**: when a build fails and the script / output / temp path contains CJK, you can enable "retry in an all-ASCII workspace" in Settings (off by default, workspace cleaned up afterwards)
-- **People's Feedback**: a built-in feedback page that attaches a sanitised environment/log snapshot and submits it to the studio; entry lives on the About page
+- **People's Feedback**: a built-in feedback page that attaches a sanitised environment/log snapshot and submits it to the studio; entry lives in the workbench, graph Settings, and standard Settings
 
 On first launch it runs an environment check and only lets you in if you pass:
 
@@ -58,6 +62,20 @@ On first launch it runs an environment check and only lets you in if you pass:
 | Building | Done |
 | --- | --- |
 | ![Building](docs/screenshots/building.png) | ![Done](docs/screenshots/done.png) |
+
+## Graph programming mode (0.4.0-1 Beta)
+
+After passing the environment check, pick "Graph Programming Mode" from the mode chooser. The left panel is a searchable block library, the middle is the canvas, and the right side holds the command preview and workbench. Blocks can be dragged in, reordered, dragged back to the library, or dropped into the trash. Required blocks can be reordered but not deleted.
+
+![Graph programming mode](docs/screenshots/graph-mode.png)
+
+- During a drag the original block dims, the floating block follows with jelly-like spring, squash, and release, and a drop line marks where it will land.
+- Conflicts are greyed out or blocked automatically; flags unsupported by the installed Nuitka are hidden by default and can be revealed at the bottom of the palette.
+- Right-click any block for parameter details with an official Nuitka documentation link; the search in the top-left matches both Chinese titles and native flag names.
+- Switching back to standard mode carries the blocks back into the form; `extra` arguments in the form are converted back to blocks where possible and preserved verbatim otherwise.
+- Preset management and config import/export still live under Settings → Complete Settings in graph mode; there is no dedicated graph preset panel yet.
+
+See [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) for the full guide.
 
 ## Command line (batch builds)
 
@@ -118,7 +136,7 @@ cargo test -- --ignored --nocapture
 nuitka-rs/
 ├── src/nuitka/       # core: component set + environment setup + build execution
 ├── src/ui/           # shell: Tauri commands and frontend
-│   └── web/          # index.html / style.css / app.js
+│   └── web/          # index.html / style.css / js / views / styles / contrib
 ├── icons/            # app icons (self-drawn placeholders, referenced by tauri.conf.json)
 ├── presets/          # built-in build presets (JSON)
 ├── server/           # feedback receiver: Cloudflare Pages Functions / Worker
@@ -140,6 +158,8 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md) | Contributing guide: branch names, commits, quality gates, code conventions |
 | [docs/CLI.Eng.md](docs/CLI.Eng.md) | CLI flags, config format, exit codes, batch examples |
 | [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
+| [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
+| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; current version 0.4.0-1 Beta) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |
@@ -156,6 +176,8 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 - In one-file mode, resources read via relative paths (qss / config / assets) must be located through `__file__`: data is extracted to a temp directory at runtime and the packer does not change the process CWD. Use standalone mode if you don't want to touch the code
 - After MSVC finishes installing, the app (sometimes the whole system) has to be restarted before the new toolset gets picked up — there's no automatic re-check
 - If your VS version is newer than Nuitka's known list, detection may fail; pin the version with the `NUITKA_RS_MSVC=14.50` environment variable
+- Block order in graph mode is editor state; switching to standard mode and back keeps the parameters but rebuilds their visual order from the form
+- In graph mode, preset management and config import/export still go through Complete Settings; the update-check button is a placeholder in both modes
 - No dark/light theme toggle yet — light only (maybe someday)
 
 ## Contributing

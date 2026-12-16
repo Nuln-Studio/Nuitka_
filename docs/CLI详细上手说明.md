@@ -342,7 +342,7 @@ print("hello")
 | `--path add\|remove\|status` | 是 | `kind:"path"` / `action` / `dir` / `registered` / `changed` / `expand` / `entries` / `length` |
 | `--install` | 是 | 形状同 `--build`；成功路径没在文档里实测（会真下载几百 MB），失败/用法错误一样吐 JSON |
 
-结论：**0.3.5 里所有带输出的命令都吃 `--json`**，不用记「哪条能用哪条不能用」。
+结论：**0.4.0-1 里所有带输出的命令都吃 `--json`**，不用记「哪条能用哪条不能用」。
 
 ### 7.2 能叠的参数
 

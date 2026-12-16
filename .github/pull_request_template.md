@@ -13,9 +13,9 @@
 | `cargo build` | | |
 | `cargo test --lib` | | |
 | `cargo clippy --all-targets -- -D warnings` | | |
-| `node --check src/ui/web/app.js` | | |
+| 前端 JS 逐个 `node --check`（`src/ui/web/js/*.js`） | | |
 
-> 动了前端才需要最后一行。clippy 现在要求**全绿**（`-D warnings`），CI 跑的是同一条。
+> 动了前端才需要最后一行；命令见 `docs/CONTRIBUTING.md` 的质量门。clippy 现在要求**全绿**（`-D warnings`），CI 跑的是同一条。
 
 ## Checklist
 

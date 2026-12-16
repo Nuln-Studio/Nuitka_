@@ -27,9 +27,15 @@ Same source as the "Build" section in the README. All of these must pass before 
 | Command | Where | Requirement |
 | --- | --- | --- |
 | `cargo build` | `nuitka-rs/` | No errors, no new warnings |
-| `cargo test --lib` | `nuitka-rs/` | All green (176 as of now) |
+| `cargo test --lib` | `nuitka-rs/` | All green (192 as of now) |
 | `cargo clippy --all-targets -- -D warnings` | `nuitka-rs/` | Must be clean (CI runs the same) |
-| `node --check src/ui/web/app.js` | `nuitka-rs/` | Required if you touched the frontend |
+| Frontend JS syntax check | `nuitka-rs/` | Required if you touched the frontend; see below |
+
+For frontend changes, check every JS file:
+
+```powershell
+Get-ChildItem src/ui/web/js -Filter *.js | ForEach-Object { node --check $_.FullName }
+```
 
 Tests that actually compile an exe are skipped by default. Run them once your local environment is complete:
 
@@ -68,7 +74,7 @@ One commit, one thing. Reformatting ten files while smuggling in a feature means
 - **Never put "please install Visual Studio" in the UI.** That's a product red line (planning doc, line 7): when something's missing, offer the installer in-app instead of sending people off to install things.
 - **Two compilers only: MSVC or Nuitka's bundled winlibs.** No third route (planning doc, line 8).
 - **Chinese first, English as `.Eng.md` siblings** (`README.Eng.md`, `CONTRIBUTING.Eng.md`). The two files link to each other at the top; changing one means changing the other.
-- **UI changes cover the whole `src/ui/web` set** (`index.html`, `style.css`, `app.js`), with before/after screenshots dropped into `docs/screenshots/`.
+- **UI changes cover the whole `src/ui/web` set** (`index.html`, `style.css`, `js/`, `views/`, `styles/`, `contrib/`), with before/after screenshots dropped into `docs/screenshots/`.
 
 ## Don't commit these
 
