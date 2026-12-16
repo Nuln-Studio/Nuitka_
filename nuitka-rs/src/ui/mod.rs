@@ -396,8 +396,11 @@ fn open_log() -> Result<(), String> {
     if !path.is_file() {
         return Err(format!("日志文件还没有生成：{}", path.display()));
     }
-    std::process::Command::new("explorer.exe")
+    crate::util::command("explorer.exe")
         .arg(format!("/select,{}", path.display()))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("无法打开日志：{error}"))
@@ -446,7 +449,14 @@ fn open_directory(owner: isize, dir: &std::path::Path) -> Result<(), String> {
         }
 
         // 某些精简系统上 ShellExecute 没有可用的默认文件管理器，退回旧实现再试一次。
-        let fallback = crate::util::command("explorer.exe").arg(dir).spawn();
+        // 显式断开标准流：从没有控制台的宿主启动时，继承的失效句柄会让 CreateProcess
+        // 以 ERROR_NOT_SUPPORTED 拒绝启动（os error 50）。
+        let fallback = crate::util::command("explorer.exe")
+            .arg(dir)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
         match fallback {
             Ok(_) => Ok(()),
             Err(error) => Err(format!(
@@ -477,18 +487,68 @@ const SITES: &[&str] = &[
 ];
 
 #[tauri::command]
-fn open_url(url: String) -> Result<(), String> {
+fn open_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !SITES.iter().any(|prefix| trimmed.starts_with(prefix)) {
         return Err(format!("这个链接不在白名单里：{trimmed}"));
     }
-    // 交给 url.dll 而不是 `cmd /c start`：后者会把 URL 里的 & 当成命令分隔符
-    crate::util::command("rundll32.exe")
-        .arg("url.dll,FileProtocolHandler")
-        .arg(trimmed)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| format!("打不开链接：{error}"))
+    open_link(hwnd_of(&window), trimmed)
+}
+
+/// 让系统 Shell 打开网页。和文件管理器一样，优先走 ShellExecute，由系统决定用哪个
+/// 浏览器并把窗口带到前台；直接拉 `rundll32` 子进程在某些环境下会被 CreateProcess
+/// 以 ERROR_NOT_SUPPORTED 拒绝，所以只保留为兜底。
+fn open_link(owner: isize, url: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::core::HSTRING;
+
+        let operation = HSTRING::from("open");
+        let target = HSTRING::from(url);
+        // SAFETY: 两个 HSTRING 在调用期间都有效，ShellExecuteW 只读取它们。
+        let result = unsafe {
+            ShellExecuteW(
+                Some(HWND(owner as *mut core::ffi::c_void)),
+                &operation,
+                &target,
+                None,
+                None,
+                SW_SHOWNORMAL,
+            )
+        };
+        let code = result.0 as isize;
+        if code > 32 {
+            return Ok(());
+        }
+
+        // 交给 url.dll 而不是 `cmd /c start`：后者会把 URL 里的 & 当成命令分隔符。
+        // 同样断开标准流，避免继承失效句柄导致 os error 50。
+        crate::util::command("rundll32.exe")
+            .arg("url.dll,FileProtocolHandler")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("打不开链接（ShellExecute 返回 {code}：{error}）"))
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = owner;
+        crate::util::command("xdg-open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("打不开链接：{error}"))
+    }
 }
 
 /// 读回用户选的 `.ico`，编码成 data URI 给界面画预览。
