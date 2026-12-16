@@ -3,7 +3,7 @@
 **Read in English**:
 [English](README.Eng.md)
 
-**当前版本：0.4.0-1（Beta）** · 图形编程模式已上线
+**当前版本：0.4.0-2（Beta）** · 图形编程模式已上线
 
 <!-- 技术栈 -->
 [![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555)](https://www.rust-lang.org/)
@@ -49,7 +49,7 @@
 - **环境自检**：找 Python / Nuitka / MSVC / winlibs gcc，缺什么补什么（下载便携 Python、镜像源装 Nuitka、触发 winlibs 下载或者无人值守安装MSVC）
 - **真编译验证**：准备完会真编一个 hello 程序并运行它，跑通才算「优秀」，只看版本号最多算「待验证」
 - **一键打包**：单文件 exe 或单目录，支持程序图标、控制台窗口开关、附加参数、附加数据（qss / 配置 / 资源目录）
-- **图形编程模式（0.4.0-1 Beta）**：把 Nuitka 参数当积木拖进搭建区；支持搜索、排序、拖回积木库、拖进垃圾桶（必选积木不可删），冲突自动变灰，右键看参数详情；右侧手动刷新并复制命令
+- **图形编程模式（0.4.0-2 Beta）**：把 Nuitka 参数当积木拖进搭建区；支持搜索、排序、拖回积木库、拖进垃圾桶（必选积木不可删），冲突自动变灰，右键看参数详情；右侧手动刷新并复制命令
 - **两种模式双向同步**：图形里的积木切回标准模式仍保留；标准模式里的额外参数进入图形模式会尽量转成积木；预设管理和配置导入导出仍从「完整设置」进入
 - **打包预设**：控制台 / PySide6 / PyQt6 / Tkinter / Pygame / 调试构建各一套，JSON 存在 exe 同目录，可自己改、可重置
 - **打包后自检**：真跑一次产物，缺包或一启动就崩会当场报原因，不再「打包成功但双击没反应」
@@ -65,7 +65,7 @@
 | --- | --- |
 | ![打包中](docs/screenshots/building.png) | ![完成](docs/screenshots/done.png) |
 
-## 图形编程模式（0.4.0-1 Beta）
+## 图形编程模式（0.4.0-2 Beta）
 
 环境检查通过后，在模式选择里选择「图形编程模式」。左侧是可按中文名或参数名搜索的积木库，中间是搭建区，右侧是命令预览和工作台；积木可以拖入、排序、拖回积木库，或者拖进垃圾桶删除。必选积木可以排序，但不能删除。
 
@@ -157,7 +157,7 @@ nuitka-rs/
 | [docs/CLI.md](docs/CLI.md) | 命令行参数、配置文件格式、退出码与批量示例 |
 | [docs/CLI详细上手说明.md](docs/CLI详细上手说明.md) | 命令行从零上手：环境检查、最小例子、配置文件、CI 与退出码 |
 | [docs/图形编程模式.md](docs/图形编程模式.md) | 图形编程模式：入口、拖拽与垃圾桶、参数文档、和标准模式的同步 |
-| [更新摘要.txt](更新摘要.txt) | 各版本更新摘要（当前版本 0.4.0-1 Beta） |
+| [更新摘要.txt](更新摘要.txt) | 各版本更新摘要（当前版本 0.4.0-2 Beta） |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | 反馈接收端：Pages Functions、KV、邮件通知与管理页 |
 | [docs/改进计划.md](docs/改进计划.md) | 待修 Bug、小功能清单与质量门 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 行为准则 |

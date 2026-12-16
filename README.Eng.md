@@ -3,7 +3,7 @@
 **查看中文文档**：
 [中文](README.md)
 
-**Current version: 0.4.0-1 (Beta)** · Graph programming mode is live
+**Current version: 0.4.0-2 (Beta)** · Graph programming mode is live
 
 <!-- Tech stack -->
 [![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555)](https://www.rust-lang.org/)
@@ -47,7 +47,7 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Environment self-check**: detects Python / Nuitka / MSVC / winlibs gcc and fills in whatever is missing (downloads portable Python, installs Nuitka from a mirror, triggers a winlibs download, or performs an unattended MSVC install)
 - **Real compile verification**: after setup, it actually compiles and runs a hello program. Only a successful run counts as "Excellent"; a version check alone is at best "Pending verification"
 - **One-click build**: single-file exe or standalone directory, with custom icon, console-window toggle, extra arguments, and data files/directories (qss / config / asset folders)
-- **Graph programming mode (0.4.0-1 Beta)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
+- **Graph programming mode (0.4.0-2 Beta)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
 - **Two-way mode sync**: blocks carry back into the standard form; `extra` arguments in the form become blocks where possible; preset management and config import/export still live under Complete Settings
 - **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
 - **Post-build smoke run**: launches the product once; missing modules or an instant crash are reported with the reason instead of "build succeeded but double-click does nothing"
@@ -63,7 +63,7 @@ On first launch it runs an environment check and only lets you in if you pass:
 | --- | --- |
 | ![Building](docs/screenshots/building.png) | ![Done](docs/screenshots/done.png) |
 
-## Graph programming mode (0.4.0-1 Beta)
+## Graph programming mode (0.4.0-2 Beta)
 
 After passing the environment check, pick "Graph Programming Mode" from the mode chooser. The left panel is a searchable block library, the middle is the canvas, and the right side holds the command preview and workbench. Blocks can be dragged in, reordered, dragged back to the library, or dropped into the trash. Required blocks can be reordered but not deleted.
 
@@ -159,7 +159,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/CLI.Eng.md](docs/CLI.Eng.md) | CLI flags, config format, exit codes, batch examples |
 | [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
 | [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
-| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; current version 0.4.0-1 Beta) |
+| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; current version 0.4.0-2 Beta) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |

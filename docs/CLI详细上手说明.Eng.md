@@ -329,7 +329,7 @@ like*; it never changes behavior or exit codes.
 | `--path add\|remove\|status` | yes | `kind:"path"` / `action` / `dir` / `registered` / `changed` / `expand` / `entries` / `length` |
 | `--install` | yes | same shape as `--build`; the success path is not exercised in this doc (it really downloads hundreds of MB), but failures and usage errors still emit JSON |
 
-Bottom line: **in 0.4.0-1 every command that produces output accepts `--json`**, so you do not have to
+Bottom line: **in 0.4.0-2 every command that produces output accepts `--json`**, so you do not have to
 remember which ones do.
 
 ### 7.2 Flags it stacks with
