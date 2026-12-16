@@ -1,0 +1,44 @@
+<div id="modeChooser" class="mode-chooser hidden">
+  <div class="mode-chooser-head">
+    <span class="mode-kicker">NUITKA++ / WORKSPACE</span>
+    <h1>选择工作模式</h1>
+    <p>同一条编译链，两种搭法。进入之后，也可以在设置里再切换。</p>
+  </div>
+
+  <div class="mode-cards">
+    <button id="modeStandard" class="mode-card mode-card-standard" type="button">
+      <span class="mode-card-art" aria-hidden="true">
+        <i></i><i></i><i></i>
+      </span>
+      <span class="mode-card-body">
+        <span class="mode-card-kicker">STANDARD</span>
+        <strong>标准模式</strong>
+        <small>熟悉的配置表单，适合已经知道要填哪些参数的人。</small>
+      </span>
+      <span class="mode-card-arrow" aria-hidden="true">→</span>
+    </button>
+
+    <button id="modeGraph" class="mode-card mode-card-graph" type="button">
+      <span class="mode-card-art mode-card-art-graph" aria-hidden="true">
+        <i></i><i></i><i></i><i></i>
+        <svg class="mode-card-art-up" viewBox="0 0 58 54" aria-hidden="true">
+          <path class="mode-card-art-halo" d="M5 36 20 24 32 33 49 8"></path>
+          <path class="mode-card-art-halo" d="M38.4 11 49 8 50 19"></path>
+          <path class="mode-card-art-line" d="M5 36 20 24 32 33 49 8"></path>
+          <path class="mode-card-art-line" d="M38.4 11 49 8 50 19"></path>
+        </svg>
+      </span>
+      <span class="mode-card-body">
+        <span class="mode-card-kicker">GRAPH</span>
+        <strong>图形编程模式</strong>
+        <small>把参数当成积木拖进搭建区，冲突自动变灰，命令一键生成。</small>
+      </span>
+      <span class="mode-card-arrow" aria-hidden="true">→</span>
+    </button>
+  </div>
+
+  <div class="mode-foot">
+    <button id="modeBack" class="link" type="button"><svg class="ic"><use href="#ic-back"/></svg>返回环境检查</button>
+    <span class="mode-foot-note">环境已通过检查，可以进入任一模式</span>
+  </div>
+</div>

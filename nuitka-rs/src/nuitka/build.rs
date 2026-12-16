@@ -360,6 +360,11 @@ fn arguments_for(request: &Request, free_mb: Option<u64>) -> Vec<String> {
     }
     if let Some(name) = clean(&request.name) {
         args.push(format!("--output-filename={name}"));
+        // 单目录模式下 --output-filename 只改 dist 里的 exe 名，dist 文件夹仍按入口脚本命名；
+        // 前端产物提示认的是“程序名.dist”，所以这里也要把文件夹名一起钉住。
+        if !request.onefile {
+            args.push(format!("--output-folder-name={name}"));
+        }
     }
     if let Some(icon) = clean(&request.icon) {
         args.push(format!("--windows-icon-from-ico={icon}"));
@@ -2034,6 +2039,16 @@ FileNotFoundError: [Errno 2] No such file or directory: 'UI/Style1.qss'\n";
         assert!(args.contains(&"--output-filename=demo".to_string()));
         assert!(args.contains(&"--follow-imports".to_string()));
         assert_eq!(args.last().unwrap(), r"D:\work\main.py");
+    }
+
+    #[test]
+    fn standalone_name_also_names_the_dist_folder() {
+        let mut request = sample();
+        request.onefile = false;
+        let args = arguments(&request);
+        assert!(args.contains(&"--standalone".to_string()));
+        assert!(args.contains(&"--output-filename=demo".to_string()));
+        assert!(args.contains(&"--output-folder-name=demo".to_string()));
     }
 
     #[test]

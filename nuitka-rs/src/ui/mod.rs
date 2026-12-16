@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::nuitka;
@@ -41,6 +44,12 @@ fn pick_icon(window: tauri::WebviewWindow, title: String) -> Option<String> {
 #[tauri::command]
 fn pick_python(window: tauri::WebviewWindow, title: String) -> Option<String> {
     nuitka::dialog::pick_file(hwnd_of(&window), &title, "可执行文件", "*.exe")
+}
+
+/// 图形模式里有任意路径型的参数（启动图、用户插件等），需要一个不做类型限制的文件选择器。
+#[tauri::command]
+fn pick_any_file(window: tauri::WebviewWindow, title: String) -> Option<String> {
+    nuitka::dialog::pick_file(hwnd_of(&window), &title, "文件", "*.*")
 }
 
 #[tauri::command]
@@ -260,6 +269,38 @@ async fn install_msvc(app: AppHandle, python: String) -> Result<String, String> 
 fn preview_command(request: build::Request) -> String {
     build::command_line(&request)
 }
+
+/// 图形模式的参数目录需要知道当前安装的 Nuitka 到底认哪些开关。
+///
+/// 这里只把 `--help` 原样交给前端解析，不缓存、不联网：版本升级或换解释器后，
+/// 下一次进入图形模式拿到的就是新版本的清单。调用可能花几秒，前端会显示加载圈。
+#[tauri::command]
+async fn nuitka_help(python: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let executable = if python.trim().is_empty() {
+            nuitka::select_python()
+                .map(|item| item.path)
+                .map_err(|_| "还没有可用的 Python，无法读取 Nuitka 参数".to_string())?
+        } else {
+            PathBuf::from(python.trim())
+        };
+        if !executable.is_file() {
+            return Err(format!("Python 解释器不存在：{}", executable.display()));
+        }
+        let (success, stdout) = nuitka::python_discovery::run_capture(
+            &executable,
+            &["-X", "utf8", "-m", "nuitka", "--help"],
+            Duration::from_secs(30),
+        )
+        .ok_or_else(|| "读取 Nuitka 参数超时或启动失败".to_string())?;
+        if !success {
+            return Err("当前 Python 里运行 Nuitka --help 失败".to_string());
+        }
+        Ok(String::from_utf8_lossy(&stdout).to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
 /// 单文件打包前先问一句：这个 Python 里有没有 zstandard。
 #[tauri::command]
 async fn compression_ready(python: String) -> Result<bool, String> {
@@ -368,16 +409,61 @@ fn cancel_build() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_path(path: String) -> Result<(), String> {
+fn open_path(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
     let dir = std::path::Path::new(path.trim());
     if !dir.exists() {
         return Err(format!("目录不存在：{}", dir.display()));
     }
-    crate::util::command("explorer.exe")
-        .arg(dir)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| format!("无法打开目录：{error}"))
+    open_directory(hwnd_of(&window), dir)
+}
+
+/// 让系统 Shell 打开目录。相比直接拉 `explorer.exe` 子进程，ShellExecute 会交给
+/// 当前桌面会话的文件管理器处理，并把窗口带到前台；失败也能返回明确原因。
+fn open_directory(owner: isize, dir: &std::path::Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::core::HSTRING;
+
+        let operation = HSTRING::from("open");
+        let target = HSTRING::from(dir.to_string_lossy().as_ref());
+        // SAFETY: 两个 HSTRING 在调用期间都有效，ShellExecuteW 只读取它们。
+        let result = unsafe {
+            ShellExecuteW(
+                Some(HWND(owner as *mut core::ffi::c_void)),
+                &operation,
+                &target,
+                None,
+                None,
+                SW_SHOWNORMAL,
+            )
+        };
+        let code = result.0 as isize;
+        if code > 32 {
+            return Ok(());
+        }
+
+        // 某些精简系统上 ShellExecute 没有可用的默认文件管理器，退回旧实现再试一次。
+        let fallback = crate::util::command("explorer.exe").arg(dir).spawn();
+        match fallback {
+            Ok(_) => Ok(()),
+            Err(error) => Err(format!(
+                "系统没有打开文件管理器（ShellExecute 返回 {code}：{error}）"
+            )),
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = owner;
+        crate::util::command("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("无法打开目录：{error}"))
+    }
 }
 
 /// 「关于」里的官网入口。这个命令本质上是替用户开浏览器，
@@ -386,6 +472,8 @@ const SITES: &[&str] = &[
     "https://www.nulnstudio.com/",
     "https://github.com/Nuln-Studio/",
     "https://gitee.com/nuln-studio/",
+    // 图形模式的参数说明页只允许跳到 Nuitka 官方文档，不放开任意地址
+    "https://nuitka.net/user-documentation/",
 ];
 
 #[tauri::command]
@@ -441,6 +529,20 @@ fn enter_main(window: tauri::Window) -> Result<(), String> {
     Ok(())
 }
 
+/// 图形模式要摆下三栏，标准模式那套 1080×760 太挤。模式选择仍在小窗里，选完再换尺寸。
+#[tauri::command]
+fn enter_graph(window: tauri::Window) -> Result<(), String> {
+    window
+        .set_resizable(true)
+        .map_err(|error| error.to_string())?;
+    let _ = window.set_min_size(Some(tauri::LogicalSize::new(1080.0, 680.0)));
+    window
+        .set_size(tauri::LogicalSize::new(1260.0, 800.0))
+        .map_err(|error| error.to_string())?;
+    let _ = window.center();
+    Ok(())
+}
+
 /// GUI 模式下没有控制台，panic 默认什么都看不到，至少留条记录到日志里。
 fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
@@ -486,6 +588,7 @@ pub fn run() {
             pick_icon,
             icon_preview,
             pick_python,
+            pick_any_file,
             read_config,
             write_settings,
             write_form,
@@ -501,6 +604,7 @@ pub fn run() {
             send_feedback,
             open_feedback_mail,
             preview_command,
+            nuitka_help,
             compression_ready,
             install_compression,
             scan_pythons,
@@ -513,7 +617,8 @@ pub fn run() {
             plan_env,
             prepare_env,
             install_msvc,
-            enter_main
+            enter_main,
+            enter_graph
         ])
         .run(tauri::generate_context!())
         .expect("启动失败");

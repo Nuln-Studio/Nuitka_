@@ -1,0 +1,388 @@
+<div id="graphRoot" class="graph-root hidden">
+  <!-- 入场动画：初始化在后台同时进行，不额外拖时间 -->
+  <div id="graphIntro" class="graph-intro" aria-hidden="true">
+    <div class="intro-field">
+      <span class="intro-block b1"></span>
+      <span class="intro-block b2"></span>
+      <span class="intro-block b3"></span>
+      <span class="intro-block b4"></span>
+      <span class="intro-block b5"></span>
+      <span class="intro-block b6"></span>
+      <span class="intro-beam"></span>
+    </div>
+    <p class="intro-kicker">NUITKA++</p>
+    <h2>搭出你的编译命令</h2>
+    <p class="intro-sub">图形编程模式</p>
+    <button id="graphSkipIntro" class="link intro-skip" type="button">跳过</button>
+  </div>
+
+  <header class="graph-topbar">
+    <div class="graph-brand">
+      <span class="graph-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 58 54" focusable="false">
+          <rect class="gbm-bar gbm-bar-1" x="0" y="36" width="11.5" height="18" rx="2.4"></rect>
+          <rect class="gbm-bar gbm-bar-2" x="15.5" y="26" width="11.5" height="28" rx="2.4"></rect>
+          <rect class="gbm-bar gbm-bar-3" x="31" y="32" width="11.5" height="22" rx="2.4"></rect>
+          <rect class="gbm-bar gbm-bar-4" x="46.5" y="18" width="11.5" height="36" rx="2.4"></rect>
+          <path class="gbm-halo" d="M5 36 20 24 32 33 49 8"></path>
+          <path class="gbm-halo" d="M38.4 11 49 8 50 19"></path>
+          <path class="gbm-line" d="M5 36 20 24 32 33 49 8"></path>
+          <path class="gbm-line" d="M38.4 11 49 8 50 19"></path>
+        </svg>
+      </span>
+      <div class="graph-brand-text">
+        <strong>图形编程模式</strong>
+        <small id="graphCatalogVersion">正在读取 Nuitka 参数…</small>
+      </div>
+    </div>
+    <span class="grow"></span>
+    <div class="graph-env-chip" id="graphEnvChip" title="当前编译环境">
+      <span class="env-dot" id="graphEnvDot"></span>
+      <span id="graphEnvText">正在检测环境…</span>
+    </div>
+    <button class="icon-btn" id="graphTopSettings" type="button" title="设置" aria-label="设置">
+      <svg class="ic"><use href="#ic-gear"/></svg>
+    </button>
+  </header>
+
+  <div class="graph-layout">
+    <aside class="graph-palette" aria-label="Nuitka 参数积木库">
+      <div class="graph-palette-head">
+        <label class="graph-search">
+          <svg class="ic" aria-hidden="true"><use href="#ic-scan"/></svg>
+          <input id="graphSearch" type="search" placeholder="搜索中文或参数名，如 onefile" autocomplete="off" spellcheck="false">
+          <button id="graphSearchClear" class="graph-search-clear hidden" type="button" aria-label="清空搜索">×</button>
+        </label>
+        <div class="graph-palette-sub">
+          <span id="graphOptionCount">参数积木</span>
+          <span id="graphOptionVersion"></span>
+        </div>
+      </div>
+
+      <div id="graphPaletteLoading" class="graph-palette-loading">
+        <span class="loader"><i></i><i></i><i></i></span>
+        <strong>正在读取本机 Nuitka 参数</strong>
+        <small>加载完成后显示可用的积木</small>
+      </div>
+
+      <div id="graphPalette" class="graph-palette-list"></div>
+      <div id="graphPaletteEmpty" class="graph-palette-empty hidden">
+        <strong>没有找到匹配的参数</strong>
+        <small>换一个中文关键词，或者只输入参数本名试试。</small>
+      </div>
+      <div id="graphPaletteFoot" class="graph-palette-foot hidden">
+        <span>拖动积木到中间，或点击添加</span>
+        <button id="graphPaletteToggleUnsupported" class="link" type="button">显示当前版本不支持的参数</button>
+      </div>
+    </aside>
+
+    <section class="graph-canvas-pane" aria-label="积木搭建区">
+      <header class="graph-canvas-head">
+        <div>
+          <h2>积木搭建区</h2>
+          <p>一个参数一块积木，搭起来的顺序就是你的配置。</p>
+        </div>
+        <span class="graph-selected-count" id="graphSelectedCount">0 块</span>
+      </header>
+
+      <div id="graphCanvasDrop" class="graph-canvas-drop">
+        <div id="graphCanvasEmpty" class="graph-canvas-empty">
+          <span class="castle-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <strong>从左边拖一块积木过来</strong>
+          <small>先试试「单文件模式」，或者搜索“包含数据”。</small>
+        </div>
+        <div id="graphCanvasList" class="graph-canvas-list"></div>
+        <div id="graphCanvasDropHint" class="graph-drop-hint">松手，放进来</div>
+      </div>
+
+      <footer class="graph-canvas-foot">
+        <span class="graph-canvas-note" id="graphCanvasNote">拖动排序 · 右键查看详情</span>
+        <div class="graph-canvas-foot-actions">
+          <button class="link" id="graphClearCanvas" type="button">清空可选积木</button>
+          <div class="graph-trash" id="graphTrash" title="把可选积木拖到这里删除；必选积木不能删除" aria-label="垃圾桶：拖到这里删除可选积木">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>
+            <span id="graphTrashLabel">垃圾桶</span>
+          </div>
+        </div>
+      </footer>
+    </section>
+
+    <aside class="graph-right">
+      <section class="graph-command" aria-label="Nuitka 命令预览">
+        <header class="graph-panel-head">
+          <div>
+            <h2>转译 Nuitka 命令</h2>
+            <small id="graphCommandMeta">拖动、改值不会自动重算，点刷新才生成</small>
+          </div>
+          <span class="graph-stale-badge hidden" id="graphCommandStale">待刷新</span>
+        </header>
+        <pre id="graphCommand" class="graph-command-text" aria-live="polite">点击「刷新」生成当前命令</pre>
+        <div class="graph-command-actions">
+          <button class="btn secondary small" id="graphRefreshCommand" type="button"><svg class="ic"><use href="#ic-refresh"/></svg><span>刷新</span></button>
+          <button class="btn primary small" id="graphCopyCommand" type="button" disabled><svg class="ic"><use href="#ic-copy"/></svg><span>复制命令</span></button>
+          <span class="grow"></span>
+          <button class="link" id="graphExpandCommand" type="button" title="展开命令">展开</button>
+        </div>
+      </section>
+
+      <section class="graph-workbench" aria-label="工作台">
+        <header class="graph-panel-head">
+          <div>
+            <h2>工作台</h2>
+            <small>打包、设置和环境都在这里</small>
+          </div>
+          <span class="graph-build-badge" id="graphBuildBadge">IDLE</span>
+        </header>
+
+        <div class="gwb-project">
+          <div class="gwb-row">
+            <span class="gwb-key">入口脚本</span>
+            <span class="gwb-val" id="gScriptName">未选择</span>
+            <button class="btn tiny secondary" id="gPickScript" type="button">选择</button>
+          </div>
+          <div class="gwb-row">
+            <span class="gwb-key">输出目录</span>
+            <span class="gwb-val" id="gOutName">未选择</span>
+            <button class="btn tiny secondary" id="gPickOut" type="button">选择</button>
+          </div>
+          <p class="gwb-status" id="gBuildHint">还没选择入口脚本。</p>
+        </div>
+
+        <div class="gwb-build-progress hidden" id="gBuildProgress">
+          <div class="gwb-bar"><i id="gBuildBar"></i></div>
+          <div class="gwb-progress-row">
+            <span id="gBuildStage">正在准备…</span>
+            <span id="gBuildTime">0 秒</span>
+          </div>
+        </div>
+
+        <div class="gwb-primary-row">
+          <button class="btn primary gwb-start" id="gStartBuild" type="button"><svg class="ic"><use href="#ic-run"/></svg><span id="gStartLabel">开始打包</span></button>
+          <button class="btn danger hidden" id="gCancelBuild" type="button">取消打包</button>
+        </div>
+
+        <div class="gwb-actions-grid">
+          <button class="gwb-action" id="gOpenSettings" type="button"><svg class="ic"><use href="#ic-gear"/></svg><span>设置</span></button>
+          <button class="gwb-action" id="gOpenEnv" type="button"><svg class="ic"><use href="#ic-info"/></svg><span>环境信息</span></button>
+          <button class="gwb-action" id="gOpenFeedback" type="button"><svg class="ic"><use href="#ic-send"/></svg><span>人民的意见</span></button>
+          <button class="gwb-action" id="gExportDiag" type="button"><svg class="ic"><use href="#ic-doc"/></svg><span>导出诊断</span></button>
+        </div>
+
+        <button class="graph-switch-standard" id="gSwitchStandard" type="button">
+          <span><strong>一键切换到标准模式</strong><small>当前积木会原样带回配置表单</small></span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </section>
+    </aside>
+  </div>
+
+  <div id="graphDropIndicator" class="graph-drop-indicator hidden" aria-hidden="true"></div>
+
+  <!-- 参数详情抽屉 -->
+  <div class="graph-docs-layer hidden" id="graphDocsLayer">
+    <aside class="graph-docs" role="dialog" aria-modal="true" aria-labelledby="graphDocsTitle">
+      <header class="graph-docs-head">
+        <div>
+          <span class="graph-docs-kicker" id="graphDocsFlag">--option</span>
+          <h2 id="graphDocsTitle">参数详情</h2>
+        </div>
+        <button class="icon-btn" id="graphDocsClose" type="button" aria-label="关闭">×</button>
+      </header>
+      <div class="graph-docs-body">
+        <p class="graph-docs-category" id="graphDocsCategory"></p>
+        <p class="graph-docs-desc" id="graphDocsDesc"></p>
+        <section class="graph-docs-section">
+          <h3>本机 Nuitka 说明</h3>
+          <pre id="graphDocsHelp"></pre>
+        </section>
+        <section class="graph-docs-section">
+          <h3>使用提示</h3>
+          <div id="graphDocsRules" class="graph-docs-rules"></div>
+        </section>
+      </div>
+      <footer class="graph-docs-foot">
+        <button class="link" id="graphDocsOfficial" type="button"><svg class="ic"><use href="#ic-export"/></svg>在 Nuitka 官网查看</button>
+        <button class="btn primary small" id="graphDocsDone" type="button">知道了</button>
+      </footer>
+    </aside>
+  </div>
+
+  <!-- 图形模式的设置、环境、反馈、关于总抽屉 -->
+  <div class="modal-layer hidden" id="graphCenterLayer">
+    <div class="modal graph-center-modal" role="dialog" aria-modal="true" aria-labelledby="graphCenterTitle">
+      <header class="graph-center-head">
+        <div>
+          <span class="graph-docs-kicker" id="graphCenterKicker">WORKBENCH</span>
+          <h2 id="graphCenterTitle">设置</h2>
+        </div>
+        <button class="icon-btn" id="graphCenterClose" type="button" aria-label="关闭">×</button>
+      </header>
+      <nav class="graph-center-tabs" id="graphCenterTabs" aria-label="设置分类">
+        <button type="button" data-tab="general" class="on">常规</button>
+        <button type="button" data-tab="env">编译环境</button>
+        <button type="button" data-tab="behavior">打包开关</button>
+        <button type="button" data-tab="feedback">人民的意见</button>
+        <button type="button" data-tab="about">关于</button>
+      </nav>
+      <div class="graph-center-body">
+        <section class="graph-center-pane" data-pane="general">
+          <div class="gset-block">
+            <h3>积木显示方式</h3>
+            <p>只影响图形模式的积木名称，搜索始终同时匹配中文和参数本名。</p>
+            <div class="gset-label-modes" id="gBlockLabelModes">
+              <label><input type="radio" name="gBlockLabelMode" value="both" checked><span><strong>本名 + 中文</strong><small>大标题显示参数本名，副标题显示中文名（默认）</small></span></label>
+              <label><input type="radio" name="gBlockLabelMode" value="native"><span><strong>只显示参数本名</strong><small>例如 --onefile</small></span></label>
+              <label><input type="radio" name="gBlockLabelMode" value="chinese"><span><strong>只显示中文名</strong><small>例如 单文件模式</small></span></label>
+            </div>
+          </div>
+          <div class="gset-block">
+            <h3>附加参数</h3>
+            <p>这些参数不经过积木，原样跟在命令末尾；从标准模式带进来的未知参数也会保留在这里。</p>
+            <textarea class="input data-text" id="gRawExtra" rows="3" placeholder="例如 --follow-imports --lto=no；不会显示成积木的原始参数可以写在这里" spellcheck="false"></textarea>
+            <button class="btn secondary small" id="gSaveRawExtra" type="button">保存附加参数</button>
+          </div>
+          <div class="gset-block">
+            <h3>完整设置</h3>
+            <p>预设管理、配置导入导出、关于与贡献者等内容在标准模式里。这里可以直接跳过去，改完再切回图形模式。</p>
+            <button class="btn secondary small" id="gOpenFullSettings" type="button">打开完整设置（标准模式）</button>
+          </div>
+        </section>
+
+        <section class="graph-center-pane hidden" data-pane="env">
+          <div class="gset-block">
+            <h3>当前环境</h3>
+            <p class="gset-env-line" id="gEnvSummary">正在读取…</p>
+            <div class="control-row">
+              <button class="btn secondary small" id="gRescanEnv" type="button"><svg class="ic"><use href="#ic-refresh"/></svg>重新检测</button>
+              <button class="btn secondary small" id="gEnvDetail" type="button"><svg class="ic"><use href="#ic-doc"/></svg>详细报告</button>
+              <button class="btn secondary small" id="gEnvExportDiag" type="button">导出诊断</button>
+            </div>
+            <pre class="gset-report hidden" id="gEnvReport"></pre>
+          </div>
+          <div class="gset-block">
+            <h3>工具链</h3>
+            <label class="field">
+              <span class="label">Python 解释器</span>
+              <span class="control-row">
+                <input class="input grow-input" id="gPythonInput" placeholder="留空自动选择" spellcheck="false">
+                <button class="btn secondary small" id="gBrowsePython" type="button">浏览</button>
+              </span>
+            </label>
+            <label class="field">
+              <span class="label">C 编译器</span>
+              <span class="control-row">
+                <input class="input grow-input" id="gCompilerInput" placeholder="留空自动选择" spellcheck="false">
+                <button class="btn secondary small" id="gBrowseCompiler" type="button">浏览</button>
+              </span>
+            </label>
+            <p class="gset-hint">改完工具链后按回车或移开焦点生效；详细开关和预设可以在标准模式里继续调整。</p>
+          </div>
+        </section>
+
+        <section class="graph-center-pane hidden" data-pane="behavior">
+          <div class="gset-block">
+            <h3>打包行为</h3>
+            <p>这些不是 Nuitka 参数，不会被当成积木，但会决定 Nuitka++ 怎么打包。</p>
+            <div class="switches">
+              <label class="switch-row"><span class="switch-text"><strong>显示编译进度</strong><small>传给 Nuitka --show-progress</small></span><span class="switch"><input type="checkbox" id="gOptProgress" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>缺组件时自动下载</strong><small>传给 Nuitka --assume-yes-for-downloads</small></span><span class="switch"><input type="checkbox" id="gOptDownload" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>完成后试运行产物</strong><small>抓「编译成功但一启动就缺库」</small></span><span class="switch"><input type="checkbox" id="gOptSmoke" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>打包前提示检查 Python</strong><small>开始打包前提醒一次环境问题</small></span><span class="switch"><input type="checkbox" id="gOptPythonHint" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>内存不足时自动降级</strong><small>省掉单文件压缩、压低并行数</small></span><span class="switch"><input type="checkbox" id="gOptDegrade" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>中文路径自动换目录重试</strong><small>默认关闭；会自动复制工程到纯英文工作区</small></span><span class="switch"><input type="checkbox" id="gOptAscii"><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>自动记住上一次项目配置</strong><small>下次打开沿用上次的脚本、输出目录与参数</small></span><span class="switch"><input type="checkbox" id="gOptAutoSave" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>启用预设</strong><small>预设入口在标准模式，参数会同步给积木</small></span><span class="switch"><input type="checkbox" id="gOptPresets" checked><i class="knob"></i></span></label>
+            </div>
+          </div>
+        </section>
+
+        <section class="graph-center-pane hidden" data-pane="feedback">
+          <div class="gset-block">
+            <h3>人民的意见</h3>
+            <p>以人民的名义，倾听用户的声音。反馈会通过 HTTPS 提交，并附上脱敏后的环境与日志副本。</p>
+            <label class="field"><span class="label">反馈内容</span><textarea class="input feedback-text" id="gFeedbackText" rows="4" placeholder="诉说您的需求" spellcheck="false"></textarea></label>
+            <label class="field"><span class="label">回信邮箱</span><input class="input" id="gFeedbackEmail" type="email" placeholder="请留个邮箱，群众的呼声，句句有回应" autocomplete="email"></label>
+            <div class="switches">
+              <label class="switch-row"><span class="switch-text"><strong>附带环境信息</strong><small id="gFeedbackEnv">正在读取…</small></span><span class="switch"><input type="checkbox" id="gOptFeedbackEnv" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>附带最新打包日志（已脱敏）</strong><small id="gFeedbackPreviewHint"></small></span><span class="switch"><input type="checkbox" id="gOptFeedbackLog" checked><i class="knob"></i></span></label>
+            </div>
+            <div class="control-row">
+              <button class="btn secondary small" id="gPreviewFeedbackLog" type="button">预览日志</button>
+              <button class="btn primary small" id="gSendFeedback" type="button"><svg class="ic"><use href="#ic-send"/></svg>反馈给 Nuln Studio</button>
+            </div>
+            <p class="gset-error hidden" id="gFeedbackError"></p>
+            <pre class="gset-report hidden" id="gFeedbackPreview"></pre>
+            <p class="gset-hint" id="gFeedbackStatus"></p>
+          </div>
+        </section>
+
+        <section class="graph-center-pane hidden" data-pane="about">
+          <div class="graph-about">
+            <div class="about-brand">
+              <img src="app-icon.png" alt="" width="52" height="52" draggable="false">
+              <div class="about-id">
+                <h3>Nuitka++</h3>
+                <span class="about-version" id="graphAboutVersion">0.4.0-1</span><span class="version-badge">Beta</span>
+                <p class="about-tag">基于 Rust 的 Nuitka 图形化打包工具</p>
+              </div>
+              <span class="grow"></span>
+              <div class="about-update">
+                <button class="btn secondary small" id="gCheckUpdate" type="button" disabled title="更新检查暂不可用">检查更新</button>
+                <span class="about-hint">暂不可用</span>
+              </div>
+            </div>
+
+            <div class="about-block">
+              <header class="about-head">
+                <span class="about-key">团队</span>
+                <span class="group-rule"></span>
+                <button class="link" id="gOpenSite" type="button"><svg class="ic"><use href="#ic-export"/></svg>官网</button>
+              </header>
+              <p class="about-name">零阑工坊 Nuln Studio</p>
+              <p class="about-desc">开源独立开发工坊，专注 Python 开源工具与游戏启动器；所有项目以 GPL-3.0 开源，在 Gitee 与 GitHub 同步维护。</p>
+            </div>
+
+            <div class="about-block">
+              <header class="about-head">
+                <span class="about-key">贡献者</span>
+                <span class="group-rule"></span>
+              </header>
+              <div class="contributors">
+                <figure class="contributor">
+                  <img src="contrib/bohh.png" alt="Bohh" width="56" height="56" draggable="false">
+                  <strong>Bohh</strong>
+                </figure>
+                <figure class="contributor">
+                  <img src="contrib/cu.png" alt="Cu" width="56" height="56" draggable="false">
+                  <strong>Cu</strong>
+                </figure>
+              </div>
+            </div>
+
+            <div class="about-block">
+              <header class="about-head">
+                <span class="about-key">协议</span>
+                <span class="group-rule"></span>
+              </header>
+              <p class="about-name">GNU General Public License v3.0</p>
+              <p class="about-desc">源码在 Nuln-Studio 组织下：github.com/Nuln-Studio · gitee.com/nuln-studio</p>
+            </div>
+
+            <div class="graph-about-foot">
+              <span class="about-hint">预设管理与配置导入导出在“常规”里的完整设置</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图形模式自己的提示框 -->
+  <div class="modal-layer hidden" id="graphModalLayer">
+    <div class="modal graph-modal" role="dialog" aria-modal="true" aria-labelledby="graphModalTitle">
+      <h3 id="graphModalTitle"></h3>
+      <p id="graphModalBody"></p>
+      <div class="modal-actions" id="graphModalActions"></div>
+    </div>
+  </div>
+</div>

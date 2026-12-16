@@ -1,0 +1,642 @@
+// 图形模式的纯数据层：不碰 DOM、不调 Tauri，方便单独验证“标准表单 ⇄ 积木”的互转。
+
+function splitArgs(text) {
+  const tokens = [];
+  let current = '';
+  let inQuotes = false;
+  let started = false;
+  for (const ch of String(text || '')) {
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      started = true;
+    } else if (/\s/.test(ch) && !inQuotes) {
+      if (started) {
+        tokens.push(current);
+        current = '';
+        started = false;
+      }
+    } else {
+      current += ch;
+      started = true;
+    }
+  }
+  if (started) tokens.push(current);
+  return tokens;
+}
+
+export const DEFAULT_FORM = {
+  script: '',
+  out_dir: '',
+  name: '',
+  icon: '',
+  mode: 'onefile',
+  console: 'force',
+  progress: true,
+  download: true,
+  smoke: true,
+  python_hint: true,
+  degrade: true,
+  ascii_retry: false,
+  extra: '',
+  plugins: [],
+  include_packages: [],
+  include_modules: [],
+  include_data_dirs: [],
+  include_data_files: [],
+  uac_admin: false,
+  uac_uiaccess: false,
+  company_name: '',
+  product_name: '',
+  file_version: '',
+  product_version: '',
+  copyright: '',
+  jobs: 0,
+  no_compression: false,
+  lto: '',
+};
+
+const LIST_FIELDS = ['plugins', 'include_packages', 'include_modules', 'include_data_dirs', 'include_data_files'];
+
+function textArray(value) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => String(item)).filter((item) => item.trim() !== '');
+}
+
+export function normalizeForm(raw) {
+  const form = { ...DEFAULT_FORM };
+  const input = raw && typeof raw === 'object' ? raw : {};
+  for (const key of Object.keys(DEFAULT_FORM)) {
+    const fallback = DEFAULT_FORM[key];
+    if (key === 'mode') {
+      form.mode = input.mode === 'standalone' ? 'standalone' : 'onefile';
+    } else if (key === 'console') {
+      form.console = input.console === 'disable' ? 'disable' : 'force';
+    } else if (Array.isArray(fallback)) {
+      form[key] = textArray(input[key]);
+    } else if (typeof fallback === 'boolean') {
+      form[key] = input[key] === undefined ? fallback : input[key] === true;
+    } else if (key === 'jobs') {
+      const jobs = Number(input.jobs);
+      form[key] = Number.isFinite(jobs) && jobs > 0 ? Math.min(128, Math.floor(jobs)) : 0;
+    } else {
+      form[key] = input[key] === undefined || input[key] === null ? fallback : String(input[key]);
+    }
+  }
+  if (!['', 'yes', 'no'].includes(form.lto)) form.lto = '';
+  return form;
+}
+
+export function createModel(form) {
+  return {
+    form: normalizeForm(form),
+    selected: new Map(),
+    order: [],
+    rawExtraTokens: [],
+  };
+}
+
+export function selectedOptionId(option) {
+  return option ? option.id : '';
+}
+
+function baseName(path) {
+  const parts = String(path || '').split(/[\\/]/);
+  return parts[parts.length - 1] || '';
+}
+
+function defaultActivationValue(option, model) {
+  if (option.bindKind === 'mode') return true;
+  if (option.fixedValue !== undefined && option.valueKind === 'none') return true;
+  switch (option.valueKind) {
+    case 'switch':
+      return true;
+    case 'list':
+      return Array.isArray(option.defaultValue) ? option.defaultValue.slice() : [];
+    case 'number':
+      return option.defaultValue || '4';
+    case 'choice':
+      return option.defaultValue || (option.choices && option.choices[0]) || '';
+    case 'text':
+    case 'path': {
+      if (option.field === 'name' && !option.defaultValue) {
+        const stem = baseName(model.form.script).replace(/\.py$/i, '');
+        return stem || 'app';
+      }
+      return option.defaultValue === undefined ? '' : String(option.defaultValue);
+    }
+    default:
+      return true;
+  }
+}
+
+function ensureGroups(model, catalog) {
+  for (const group of ['mode', 'console']) {
+    const members = catalog.options.filter((option) => option.group === group);
+    if (!members.length) continue;
+    const has = [...model.selected.keys()].some((id) => catalog.byId.get(id)?.group === group);
+    if (!has) {
+      const fallback = members.find((option) => option.always) || members[0];
+      model.selected.set(fallback.id, true);
+      if (!model.order.includes(fallback.id)) model.order.push(fallback.id);
+    }
+  }
+}
+
+function valueFromForm(option, form) {
+  if (option.bindKind === 'mode') {
+    return { active: form.mode === option.fixedValue, value: true };
+  }
+  if (option.fixedValue !== undefined && option.valueKind === 'none') {
+    return { active: String(form[option.field]) === String(option.fixedValue), value: true };
+  }
+  const raw = form[option.field];
+  switch (option.valueKind) {
+    case 'switch':
+      return { active: raw === true, value: true };
+    case 'list': {
+      const list = textArray(raw);
+      return { active: list.length > 0, value: list };
+    }
+    case 'number': {
+      const number = Number(raw);
+      return { active: Number.isFinite(number) && number > 0, value: Number.isFinite(number) && number > 0 ? number : 0 };
+    }
+    case 'choice':
+      return { active: raw === 'yes' || raw === 'no', value: raw || '' };
+    default: {
+      const text = raw === undefined || raw === null ? '' : String(raw);
+      return { active: text.trim() !== '', value: text };
+    }
+  }
+}
+
+function rawTokenCandidates(catalog, flag) {
+  return (catalog.byFlag.get(flag) || []).filter((option) => option.available);
+}
+
+function requiresInlineValue(option) {
+  if (option.fixedValue !== undefined && option.flag.includes('=')) return true;
+  return !['none', 'switch'].includes(option.valueKind);
+}
+
+function acceptsBare(option) {
+  if (option.fixedValue !== undefined && option.flag.includes('=')) return false;
+  return option.valueKind === 'none' || option.valueKind === 'switch' || option.bindKind === 'mode';
+}
+
+function setParsedValue(model, catalog, option, value) {
+  if (option.group) {
+    for (const otherId of [...model.order]) {
+      if (otherId === option.id) continue;
+      const other = catalog.byId.get(otherId);
+      if (other && other.group === option.group) {
+        model.selected.delete(otherId);
+        model.order = model.order.filter((id) => id !== otherId);
+      }
+    }
+  }
+
+  if (option.valueKind === 'list') {
+    const existing = model.selected.get(option.id);
+    const list = Array.isArray(existing) ? existing.slice() : [];
+    const pieces = Array.isArray(value) ? value : [value];
+    for (const piece of pieces) {
+      const text = String(piece);
+      if (text !== '' && !list.includes(text)) list.push(text);
+    }
+    model.selected.set(option.id, list);
+  } else if (option.valueKind === 'switch' || option.bindKind === 'mode') {
+    model.selected.set(option.id, true);
+  } else {
+    model.selected.set(option.id, value);
+  }
+  if (!model.order.includes(option.id)) model.order.push(option.id);
+
+  // 从标准模式切进来时，extra 里可能同时有单文件专属参数和 --standalone；
+  // 以显式模式为准，清掉已经不可能生效的积木，避免把无效组合继续传下去。
+  if (option.group === 'mode') {
+    const mode = option.fixedValue;
+    for (const id of [...model.order]) {
+      if (id === option.id) continue;
+      const other = catalog.byId.get(id);
+      if (other && other.requiresMode && other.requiresMode !== mode) {
+        model.selected.delete(id);
+        model.order = model.order.filter((item) => item !== id);
+      }
+    }
+  }
+}
+
+function dropIncompatibleModes(model, catalog) {
+  const mode = currentMode(model, catalog);
+  for (const id of [...model.order]) {
+    const option = catalog.byId.get(id);
+    if (option && option.requiresMode && option.requiresMode !== mode) {
+      model.selected.delete(id);
+      model.order = model.order.filter((item) => item !== id);
+    }
+  }
+}
+
+function parseTokenList(model, catalog, tokens) {
+  const raw = [];
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index];
+    index += 1;
+    if (!token.startsWith('--')) {
+      raw.push(token);
+      continue;
+    }
+
+    const eq = token.indexOf('=');
+    const flag = eq >= 0 ? token.slice(0, eq) : token;
+    const inline = eq >= 0 ? token.slice(eq + 1) : null;
+    const candidates = rawTokenCandidates(catalog, flag);
+    if (!candidates.length) {
+      raw.push(token);
+      continue;
+    }
+
+    let picked = null;
+    let parsedValue = null;
+
+    if (inline !== null) {
+      picked = candidates.find((option) => requiresInlineValue(option)
+        && (option.fixedValue === undefined || option.fixedValue === inline));
+      if (!picked) {
+        raw.push(token);
+        continue;
+      }
+      parsedValue = inline;
+    } else {
+      picked = candidates.find((option) => acceptsBare(option));
+      if (!picked) {
+        const next = index < tokens.length ? tokens[index] : null;
+        if (next !== null && !next.startsWith('--')) {
+          picked = candidates.find((option) => requiresInlineValue(option)
+            && (option.fixedValue === undefined || option.fixedValue === next));
+          if (picked) {
+            parsedValue = next;
+            index += 1;
+          }
+        }
+      }
+      if (!picked) {
+        raw.push(token);
+        continue;
+      }
+      if (parsedValue === null) parsedValue = true;
+    }
+
+    setParsedValue(model, catalog, picked, parsedValue);
+  }
+  return raw;
+}
+
+/** 把一整段标准模式的 extra 解析进模型：认得出来的成为积木，认不出的原样保留。 */
+export function applyExtraText(model, catalog, text) {
+  const tokens = splitArgs(text || '');
+  const raw = parseTokenList(model, catalog, tokens);
+  model.rawExtraTokens = raw;
+  return raw;
+}
+
+export function applyFormToModel(model, form, catalog) {
+  model.form = normalizeForm(form);
+  model.selected.clear();
+  model.order = [];
+  model.rawExtraTokens = [];
+
+  for (const option of catalog.options) {
+    if (option.bindKind === 'extra') continue;
+    const checked = valueFromForm(option, model.form);
+    if (checked.active) {
+      model.selected.set(option.id, checked.value);
+      model.order.push(option.id);
+    }
+  }
+  ensureGroups(model, catalog);
+  // 标准表单里可能留着“单目录模式 + 单文件禁压缩”这种组合（后端对单目录不会发这个参数）。
+  // 图形模式把它当无效积木清掉，免得一进来就背着一个根本没生效的冲突。
+  dropIncompatibleModes(model, catalog);
+  if (model.form.extra) {
+    applyExtraText(model, catalog, model.form.extra);
+  }
+  dropIncompatibleModes(model, catalog);
+  return model;
+}
+
+function sanitizeList(value) {
+  if (!Array.isArray(value)) return textArray(value);
+  return value.map((item) => String(item)).filter((item) => item.trim() !== '');
+}
+
+export function composeExtra(model, catalog) {
+  const tokens = model.rawExtraTokens.slice();
+  for (const id of model.order) {
+    const option = catalog.byId.get(id);
+    if (!option || option.bindKind !== 'extra' || !model.selected.has(id)) continue;
+    const value = model.selected.get(id);
+    if (option.valueKind === 'switch') {
+      tokens.push(option.flag);
+      continue;
+    }
+    const values = option.valueKind === 'list'
+      ? (Array.isArray(value) ? value : [value])
+      : [value];
+    for (const item of values) {
+      const text = item === undefined || item === null ? '' : String(item).trim();
+      if (text === '') continue;
+      tokens.push(option.flag + '=' + text);
+    }
+  }
+  return tokens.map((token) => (/\s/.test(token) ? '"' + token + '"' : token)).join(' ');
+}
+
+export function composeForm(model, catalog) {
+  const form = { ...DEFAULT_FORM };
+  form.script = model.form.script;
+  form.out_dir = model.form.out_dir;
+  form.smoke = model.form.smoke !== false;
+  form.python_hint = model.form.python_hint !== false;
+  form.degrade = model.form.degrade !== false;
+  form.ascii_retry = model.form.ascii_retry === true;
+  form.progress = false;
+  form.download = false;
+
+  for (const id of model.order) {
+    const option = catalog.byId.get(id);
+    if (!option || !model.selected.has(id)) continue;
+    const value = model.selected.get(id);
+    if (option.bindKind === 'mode') {
+      form.mode = option.fixedValue;
+      continue;
+    }
+    if (option.bindKind !== 'form') continue;
+    if (option.fixedValue !== undefined && option.valueKind === 'none') {
+      form[option.field] = option.fixedValue;
+      continue;
+    }
+    switch (option.valueKind) {
+      case 'switch':
+        form[option.field] = true;
+        break;
+      case 'list':
+        form[option.field] = sanitizeList(value);
+        break;
+      case 'number': {
+        const number = Number(value);
+        form[option.field] = Number.isFinite(number) && number > 0 ? Math.min(128, Math.floor(number)) : 0;
+        break;
+      }
+      case 'choice':
+      case 'text':
+      case 'path':
+        form[option.field] = value === undefined || value === null ? '' : String(value).trim();
+        break;
+      default:
+        break;
+    }
+  }
+  form.extra = composeExtra(model, catalog);
+  return form;
+}
+
+export function buildRequest(form, env) {
+  return {
+    python: env.pythonPath || '',
+    script: form.script,
+    out_dir: form.out_dir,
+    name: form.name,
+    icon: form.icon,
+    onefile: form.mode === 'onefile',
+    console: form.console === 'force',
+    show_progress: form.progress === true,
+    download: form.download === true,
+    smoke: form.smoke !== false,
+    degrade: form.degrade !== false,
+    ascii_retry: form.ascii_retry === true,
+    compiler: env.compilerKind || '',
+    extra: form.extra || '',
+    plugins: form.plugins || [],
+    include_packages: form.include_packages || [],
+    include_modules: form.include_modules || [],
+    include_data_dirs: form.include_data_dirs || [],
+    include_data_files: form.include_data_files || [],
+    uac_admin: form.uac_admin === true,
+    uac_uiaccess: form.uac_uiaccess === true,
+    company_name: form.company_name || '',
+    product_name: form.product_name || '',
+    file_version: form.file_version || '',
+    product_version: form.product_version || '',
+    copyright: form.copyright || '',
+    jobs: Number(form.jobs) > 0 ? Number(form.jobs) : 0,
+    no_compression: form.no_compression === true,
+    lto: form.lto === 'yes' || form.lto === 'no' ? form.lto : '',
+  };
+}
+
+function currentMode(model, catalog) {
+  for (const id of model.order) {
+    const option = catalog.byId.get(id);
+    if (option && option.group === 'mode' && model.selected.has(id)) return option.fixedValue;
+  }
+  return 'onefile';
+}
+
+/**
+ * 左侧积木为什么不能选。switchable 表示它是同一个互斥组的另一个选项，
+ * 点了会用“切换”的方式替换当前选中项，而不是真的不可用。
+ */
+export function blockedInfo(model, catalog, option) {
+  if (!option) return { reason: '目录里找不到这个参数', switchable: false };
+  if (model.selected.has(option.id)) return { reason: '', switchable: false };
+  if (option.available === false) {
+    return { reason: '当前 Nuitka 版本不支持此参数', switchable: false };
+  }
+
+  const mode = currentMode(model, catalog);
+  if (option.requiresMode && option.requiresMode !== mode) {
+    return {
+      reason: '仅' + (option.requiresMode === 'onefile' ? '单文件' : '单目录') + '模式可用',
+      switchable: false,
+    };
+  }
+
+  for (const conflictId of option.conflicts || []) {
+    if (model.selected.has(conflictId)) {
+      const selected = catalog.byId.get(conflictId);
+      const sameGroup = option.group && selected && selected.group === option.group;
+      return {
+        reason: '与「' + (selected ? selected.title : conflictId) + '」互斥'
+          + (sameGroup ? '，点击切换' : '，请先移除它'),
+        switchable: !!sameGroup,
+      };
+    }
+  }
+
+  for (const needId of option.requires || []) {
+    if (!model.selected.has(needId)) {
+      const needed = catalog.byId.get(needId);
+      return { reason: '需要先启用「' + (needed ? needed.title : needId) + '」', switchable: false };
+    }
+  }
+  return { reason: '', switchable: false };
+}
+
+function removeInternal(model, id) {
+  model.selected.delete(id);
+  model.order = model.order.filter((item) => item !== id);
+}
+
+export function activateOption(model, catalog, id) {
+  const option = catalog.byId.get(id);
+  if (!option) return { ok: false, reason: '目录里找不到这个参数', removed: [] };
+  if (model.selected.has(id)) return { ok: true, focus: true, removed: [] };
+  const blocked = blockedInfo(model, catalog, option);
+  if (blocked.reason && !blocked.switchable) {
+    return { ok: false, reason: blocked.reason, removed: [] };
+  }
+
+  const removed = [];
+  if (option.group) {
+    for (const otherId of [...model.order]) {
+      if (otherId === id) continue;
+      const other = catalog.byId.get(otherId);
+      if (other && other.group === option.group) {
+        removeInternal(model, otherId);
+        removed.push(otherId);
+      }
+    }
+  }
+
+  model.selected.set(id, defaultActivationValue(option, model));
+  model.order.push(id);
+
+  if (option.group === 'mode') {
+    for (const otherId of [...model.order]) {
+      if (otherId === id) continue;
+      const other = catalog.byId.get(otherId);
+      if (other && other.requiresMode && other.requiresMode !== option.fixedValue) {
+        removeInternal(model, otherId);
+        removed.push(otherId);
+      }
+    }
+  }
+
+  // 显式依赖：如果某个已选积木“要求”刚被移除的组，顺手把失效的也摘掉。
+  for (const otherId of [...model.order]) {
+    if (otherId === id) continue;
+    const other = catalog.byId.get(otherId);
+    if (other && (other.requires || []).includes(id) && !model.selected.has(id)) {
+      removeInternal(model, otherId);
+      removed.push(otherId);
+    }
+  }
+
+  return { ok: true, focus: false, removed };
+}
+
+export function removeOption(model, catalog, id) {
+  const option = catalog.byId.get(id);
+  if (!option || option.fixed || !model.selected.has(id)) return { ok: false, removed: [] };
+  const removed = [id];
+  removeInternal(model, id);
+
+  for (const otherId of [...model.order]) {
+    const other = catalog.byId.get(otherId);
+    if (other && (other.requires || []).includes(id)) {
+      removeInternal(model, otherId);
+      removed.push(otherId);
+    }
+  }
+  return { ok: true, removed };
+}
+
+export function clearOptional(model, catalog) {
+  const removed = [];
+  for (const id of [...model.order]) {
+    const option = catalog.byId.get(id);
+    if (option && !option.fixed) {
+      removeInternal(model, id);
+      removed.push(id);
+    }
+  }
+  return removed;
+}
+
+export function selectedIds(model) {
+  return model.order.filter((id) => model.selected.has(id));
+}
+
+/** 设置里的“显示编译进度/自动下载”是同一组参数开关的另一个入口。 */
+export function setOptionSelected(model, catalog, id, want) {
+  if (want) {
+    if (!model.selected.has(id)) return activateOption(model, catalog, id);
+    return { ok: true, focus: false, removed: [] };
+  }
+  const option = catalog.byId.get(id);
+  if (!option || !model.selected.has(id)) return { ok: true, removed: [] };
+  return removeOption(model, catalog, id);
+}
+
+export function valueIsEmpty(value) {
+  if (Array.isArray(value)) return value.length === 0;
+  return value === undefined || value === null || String(value).trim() === '';
+}
+
+export function validateModel(model, catalog) {
+  const issues = [];
+  const selected = selectedIds(model);
+  for (const id of selected) {
+    const option = catalog.byId.get(id);
+    if (!option) continue;
+    if (option.available === false) {
+      issues.push({ level: 'error', id, message: '当前 Nuitka 版本不支持「' + option.title + '」' });
+    }
+    if (option.requiresMode && option.requiresMode !== currentMode(model, catalog)) {
+      issues.push({ level: 'error', id, message: '「' + option.title + '」仅' + (option.requiresMode === 'onefile' ? '单文件' : '单目录') + '模式可用' });
+    }
+    for (const needId of option.requires || []) {
+      if (!model.selected.has(needId)) {
+        const needed = catalog.byId.get(needId);
+        issues.push({ level: 'error', id, message: '「' + option.title + '」需要先启用「' + (needed ? needed.title : needId) + '」' });
+      }
+    }
+    if (option.valueKind !== 'switch' && option.valueKind !== 'none' && valueIsEmpty(model.selected.get(id))) {
+      issues.push({ level: 'warn', id, message: '「' + option.title + '」还没有填写参数值，暂时不会出现在命令里' });
+    }
+  }
+
+  for (let i = 0; i < selected.length; i += 1) {
+    for (let j = i + 1; j < selected.length; j += 1) {
+      const a = catalog.byId.get(selected[i]);
+      const b = catalog.byId.get(selected[j]);
+      if (!a || !b) continue;
+      if ((a.conflicts || []).includes(b.id) || (b.conflicts || []).includes(a.id)
+        || (a.group && a.group === b.group)) {
+        issues.push({ level: 'error', id: b.id, message: '「' + a.title + '」与「' + b.title + '」互斥' });
+      }
+    }
+  }
+
+  // 同一个问题去重，避免列表里出现两遍
+  const seen = new Set();
+  return issues.filter((issue) => {
+    const key = issue.level + '|' + issue.id + '|' + issue.message;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function findConflictsForSelection(model, catalog, id) {
+  const option = catalog.byId.get(id);
+  if (!option) return [];
+  return selectedIds(model).map((otherId) => catalog.byId.get(otherId)).filter((other) => {
+    if (!other || other.id === id) return false;
+    return (option.conflicts || []).includes(other.id) || (other.conflicts || []).includes(id)
+      || (option.group && option.group === other.group);
+  });
+}

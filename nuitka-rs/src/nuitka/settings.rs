@@ -42,6 +42,13 @@ pub(crate) struct Settings {
     /// 指定编译器路径：VS 安装根、winlibs 目录、cl.exe 或 gcc.exe；空表示自动挑
     #[serde(default)]
     pub compiler: String,
+    /// 图形模式的积木怎么显示：native（只显示参数本名）、chinese（只显示中文名）、both（本名大标题 + 中文副标题）
+    #[serde(default = "block_label")]
+    pub block_label_mode: String,
+}
+
+fn block_label() -> String {
+    "both".to_string()
 }
 
 impl Default for Settings {
@@ -51,6 +58,7 @@ impl Default for Settings {
             presets: true,
             python: String::new(),
             compiler: String::new(),
+            block_label_mode: "both".to_string(),
         }
     }
 }

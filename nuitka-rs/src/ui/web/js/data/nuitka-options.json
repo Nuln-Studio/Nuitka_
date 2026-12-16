@@ -1,0 +1,318 @@
+{
+  "meta": {
+    "catalog": "2026.12.16",
+    "note": "内置中文名与说明；实际可用性以本机 python -m nuitka --help 为准。官网文档仅作外链，不在运行时抓取。",
+    "docs": "https://nuitka.net/user-documentation/user-manual.html"
+  },
+  "options": [
+    {
+      "id": "onefile", "flag": "--onefile", "title": "单文件模式", "cat": "模式与输出",
+      "desc": "把程序和依赖压成一个独立的 exe，双击就能运行。与单目录模式互斥。",
+      "valueKind": "none", "bindKind": "mode", "field": "mode", "fixedValue": "onefile",
+      "helpFlag": null, "group": "mode", "fixed": true, "always": true, "conflicts": ["standalone"], "order": 1
+    },
+    {
+      "id": "standalone", "flag": "--standalone", "title": "单目录模式", "cat": "模式与输出",
+      "desc": "生成一个包含 exe 和依赖文件的文件夹。与单文件模式互斥。",
+      "valueKind": "none", "bindKind": "mode", "field": "mode", "fixedValue": "standalone",
+      "helpFlag": null, "group": "mode", "fixed": true, "always": true, "conflicts": ["onefile"], "order": 2
+    },
+    {
+      "id": "console-force", "flag": "--windows-console-mode=force", "helpFlag": "--windows-console-mode",
+      "title": "显示控制台窗口", "cat": "模式与输出",
+      "desc": "显式保留控制台窗口，程序里的 print 和报错能直接看到。",
+      "valueKind": "none", "bindKind": "form", "field": "console", "fixedValue": "force",
+      "group": "console", "fixed": true, "always": true, "conflicts": ["console-disable"], "order": 3
+    },
+    {
+      "id": "console-disable", "flag": "--windows-console-mode=disable", "helpFlag": "--windows-console-mode",
+      "title": "隐藏控制台窗口", "cat": "模式与输出",
+      "desc": "不创建控制台窗口，适合 PyQt/PySide/Tkinter 这类 GUI 程序。",
+      "valueKind": "none", "bindKind": "form", "field": "console", "fixedValue": "disable",
+      "group": "console", "fixed": true, "always": true, "conflicts": ["console-force"], "order": 4
+    },
+    {
+      "id": "show-progress", "flag": "--show-progress", "title": "显示编译进度", "cat": "模式与输出",
+      "desc": "让 Nuitka 输出编译阶段信息。Nuitka++ 的打包进度提示也依赖它。",
+      "valueKind": "switch", "bindKind": "form", "field": "progress", "helpFlag": "--show-progress", "order": 5
+    },
+    {
+      "id": "assume-yes-for-downloads", "flag": "--assume-yes-for-downloads", "title": "自动同意下载组件", "cat": "模式与输出",
+      "desc": "Nuitka 需要下载 CCACHE、依赖分析工具等组件时不再逐项询问。",
+      "valueKind": "switch", "bindKind": "form", "field": "download", "helpFlag": "--assume-yes-for-downloads", "order": 6
+    },
+    {
+      "id": "no-compression", "flag": "--onefile-no-compression", "title": "单文件不压缩", "cat": "单文件选项",
+      "desc": "单文件模式下关闭 payload 压缩，体积更大、打包更快，仅单文件模式可用。",
+      "valueKind": "switch", "bindKind": "form", "field": "no_compression", "helpFlag": "--onefile-no-compression",
+      "requiresMode": "onefile", "conflicts": ["standalone"], "order": 10
+    },
+    {
+      "id": "jobs", "flag": "--jobs", "helpFlag": "--jobs", "title": "并行编译任务数", "cat": "编译与性能",
+      "desc": "同时运行的 C 编译任务数量。留空或 0 会交给 Nuitka++ / Nuitka 自己按内存决定。",
+      "valueKind": "number", "bindKind": "form", "field": "jobs", "defaultValue": "4", "order": 20
+    },
+    {
+      "id": "lto", "flag": "--lto", "helpFlag": "--lto", "title": "链接时优化", "cat": "编译与性能",
+      "desc": "启用或关闭 LTO。yes 通常让程序更快、体积更小，但编译更慢。",
+      "valueKind": "choice", "choices": ["yes", "no"], "bindKind": "form", "field": "lto", "defaultValue": "yes", "order": 21
+    },
+    {
+      "id": "output-filename", "flag": "--output-filename", "helpFlag": "--output-filename", "title": "输出文件名", "cat": "模式与输出",
+      "desc": "指定生成的 exe 名称。C 扩展模块没有这个选择。",
+      "valueKind": "text", "bindKind": "form", "field": "name", "defaultValue": "", "order": 7
+    },
+    {
+      "id": "icon", "flag": "--windows-icon-from-ico", "helpFlag": "--windows-icon-from-ico", "title": "程序图标", "cat": "Windows 资源",
+      "desc": "给 exe 加上 .ico 图标。可以给多个文件来覆盖不同尺寸。",
+      "valueKind": "path", "accept": "ico", "bindKind": "form", "field": "icon", "defaultValue": "", "order": 30
+    },
+    {
+      "id": "plugins", "flag": "--enable-plugin", "helpFlag": "--enable-plugins", "aliasFlags": ["--enable-plugins"], "title": "启用 Nuitka 插件", "cat": "插件",
+      "desc": "例如 pyside6、pyqt6、tk-inter、playwright。每行一个插件名。",
+      "valueKind": "list", "bindKind": "form", "field": "plugins", "defaultValue": [], "order": 60
+    },
+    {
+      "id": "include-package", "flag": "--include-package", "helpFlag": "--include-package", "title": "包含整个包", "cat": "模块与包",
+      "desc": "把指定包及其子模块都打进产物。每行一个包名。",
+      "valueKind": "list", "bindKind": "form", "field": "include_packages", "defaultValue": [], "order": 40
+    },
+    {
+      "id": "include-module", "flag": "--include-module", "helpFlag": "--include-module", "title": "包含单个模块", "cat": "模块与包",
+      "desc": "把指定模块打进产物。每行一个模块名。",
+      "valueKind": "list", "bindKind": "form", "field": "include_modules", "defaultValue": [], "order": 41
+    },
+    {
+      "id": "include-data-dir", "flag": "--include-data-dir", "helpFlag": "--include-data-dir", "title": "包含整个数据目录", "cat": "数据文件",
+      "desc": "递归包含一个目录。每行一条「源目录=目标目录」，只写目录名时按同名处理。",
+      "valueKind": "list", "bindKind": "form", "field": "include_data_dirs", "defaultValue": [], "order": 50
+    },
+    {
+      "id": "include-data-files", "flag": "--include-data-files", "helpFlag": "--include-data-files", "title": "包含数据文件", "cat": "数据文件",
+      "desc": "包含零散文件。每行一条「源文件=目标位置」，支持通配符写法。",
+      "valueKind": "list", "bindKind": "form", "field": "include_data_files", "defaultValue": [], "order": 51
+    },
+    {
+      "id": "uac-admin", "flag": "--windows-uac-admin", "helpFlag": "--windows-uac-admin", "title": "请求管理员权限", "cat": "Windows 资源",
+      "desc": "启动时向 Windows 请求管理员权限（UAC）。",
+      "valueKind": "switch", "bindKind": "form", "field": "uac_admin", "order": 31
+    },
+    {
+      "id": "uac-uiaccess", "flag": "--windows-uac-uiaccess", "helpFlag": "--windows-uac-uiaccess", "title": "UAC UI Access", "cat": "Windows 资源",
+      "desc": "限制程序只能从受信任位置启动并访问桌面的 UAC 标记。",
+      "valueKind": "switch", "bindKind": "form", "field": "uac_uiaccess", "order": 32
+    },
+    {
+      "id": "company-name", "flag": "--company-name", "helpFlag": "--company-name", "title": "公司名称", "cat": "版本信息",
+      "desc": "写入 exe 文件属性的公司名。",
+      "valueKind": "text", "bindKind": "form", "field": "company_name", "defaultValue": "", "order": 70
+    },
+    {
+      "id": "product-name", "flag": "--product-name", "helpFlag": "--product-name", "title": "产品名称", "cat": "版本信息",
+      "desc": "写入 exe 文件属性的产品名。",
+      "valueKind": "text", "bindKind": "form", "field": "product_name", "defaultValue": "", "order": 71
+    },
+    {
+      "id": "file-version", "flag": "--file-version", "helpFlag": "--file-version", "title": "文件版本", "cat": "版本信息",
+      "desc": "exe 文件版本，最多四位数字，例如 1.0.0.0。",
+      "valueKind": "text", "bindKind": "form", "field": "file_version", "defaultValue": "1.0.0.0", "order": 72
+    },
+    {
+      "id": "product-version", "flag": "--product-version", "helpFlag": "--product-version", "title": "产品版本", "cat": "版本信息",
+      "desc": "exe 产品版本，最多四位数字，例如 1.0.0.0。",
+      "valueKind": "text", "bindKind": "form", "field": "product_version", "defaultValue": "1.0.0.0", "order": 73
+    },
+    {
+      "id": "copyright", "flag": "--copyright", "helpFlag": "--copyright", "title": "版权信息", "cat": "版本信息",
+      "desc": "写入 exe 文件属性的版权文字。",
+      "valueKind": "text", "bindKind": "form", "field": "copyright", "defaultValue": "", "order": 74
+    },
+    {
+      "id": "follow-imports", "flag": "--follow-imports", "title": "跟随全部导入", "cat": "模块与包",
+      "desc": "递归分析所有被导入的模块。单文件/单目录模式默认打开，单独给出来用于显式控制。",
+      "valueKind": "switch", "bindKind": "extra", "conflicts": ["nofollow-imports"], "order": 42
+    },
+    {
+      "id": "nofollow-imports", "flag": "--nofollow-imports", "title": "不跟随任何导入", "cat": "模块与包",
+      "desc": "完全不分析导入的模块，会覆盖其他包含选项。与是否跟随导入不能同时开启。",
+      "valueKind": "switch", "bindKind": "extra", "conflicts": ["follow-imports"], "order": 43
+    },
+    {
+      "id": "include-package-data", "flag": "--include-package-data", "helpFlag": "--include-package-data", "title": "包含包内数据", "cat": "数据文件",
+      "desc": "按包名自动包含它的数据文件（不含 DLL 和扩展模块）。每行一个包名。",
+      "valueKind": "list", "bindKind": "extra", "order": 52
+    },
+    {
+      "id": "disable-plugins", "flag": "--disable-plugins", "title": "禁用 Nuitka 插件", "cat": "插件",
+      "desc": "禁用指定插件。每行一个插件名。",
+      "valueKind": "list", "bindKind": "extra", "order": 61
+    },
+    {
+      "id": "remove-output", "flag": "--remove-output", "title": "删除中间构建目录", "cat": "模式与输出",
+      "desc": "生成 exe 后删除 build 目录，只留最终产物。",
+      "valueKind": "switch", "bindKind": "extra", "order": 8
+    },
+    {
+      "id": "quiet", "flag": "--quiet", "title": "安静模式", "cat": "日志与报告",
+      "desc": "关闭普通信息输出，只保留警告。开启后进度信息会少很多。",
+      "valueKind": "switch", "bindKind": "extra", "order": 90
+    },
+    {
+      "id": "debug", "flag": "--debug", "title": "调试自检", "cat": "调试与开发",
+      "desc": "打开 Nuitka 的完整自检，只适合排错，不建议正式打包。",
+      "valueKind": "switch", "bindKind": "extra", "order": 100
+    },
+    {
+      "id": "windows-icon-from-exe", "flag": "--windows-icon-from-exe", "title": "从 exe 复制图标", "cat": "Windows 资源",
+      "desc": "复制另一个 exe 的图标。",
+      "valueKind": "path", "bindKind": "extra", "order": 33
+    },
+    {
+      "id": "splash-screen", "flag": "--onefile-windows-splash-screen-image", "title": "单文件启动画面", "cat": "Windows 资源",
+      "desc": "单文件模式下加载时显示启动图。仅单文件模式可用。",
+      "valueKind": "path", "bindKind": "extra", "requiresMode": "onefile", "order": 34
+    },
+    {
+      "id": "file-description", "flag": "--file-description", "title": "文件说明", "cat": "版本信息",
+      "desc": "写入 exe 文件属性的说明文字。",
+      "valueKind": "text", "bindKind": "extra", "order": 75
+    },
+    {
+      "id": "trademarks", "flag": "--trademarks", "title": "商标信息", "cat": "版本信息",
+      "desc": "写入 exe 文件属性的商标文字。",
+      "valueKind": "text", "bindKind": "extra", "order": 76
+    },
+    {
+      "id": "report", "flag": "--report", "title": "生成编译报告", "cat": "日志与报告",
+      "desc": "把模块、数据文件、插件等细节写到 XML 报告。",
+      "valueKind": "path", "bindKind": "extra", "order": 91
+    },
+    {
+      "id": "disable-cache", "flag": "--disable-cache", "title": "禁用缓存", "cat": "缓存",
+      "desc": "禁用指定缓存，填 all 表示全部。",
+      "valueKind": "text", "bindKind": "extra", "order": 95
+    }
+  ],
+  "titles": {
+    "--python-flag": ["Python 运行开关", "传给 Nuitka 的 Python 运行参数，例如 no_site、no_asserts、unbuffered。"],
+    "--python-debug": ["使用调试版 Python", "使用调试版本的解释器运行 Nuitka，仅调试用途。"],
+    "--python-for-scons": ["指定 Scons 用 Python", "给旧版 Nuitka 的 Scons 指定 Python 路径，现代版本基本无需填写。"],
+    "--include-plugin-directory": ["包含插件目录", "把某个目录当作主文件加入编译，优先级最高，通常不需要。"],
+    "--include-plugin-files": ["按通配符包含文件", "把匹配模式的文件加入编译，优先级高于其他跟随选项。"],
+    "--recompile-extension-modules": ["重编译扩展模块", "强制从源码重新编译匹配的扩展模块。"],
+    "--follow-import-to": ["仅跟随指定模块", "只对指定的模块或包递归分析导入。每行一个名称。"],
+    "--nofollow-import-to": ["不跟随指定模块", "即使被使用也不跟随指定模块或包。每行一个名称或通配模式。"],
+    "--follow-stdlib": ["跟随标准库", "也递归分析标准库模块，能发现更多依赖，但会明显增加编译时间。"],
+    "--onefile-tempdir-spec": ["单文件解压位置", "单文件运行时解包到的目录模板，例如 {TEMP}/onefile_{PID}_{TIME_US}_{RANDOM}。"],
+    "--onefile-cache-mode": ["单文件缓存模式", "根据解压模板推断的缓存策略，如 auto、temporary、cached。"],
+    "--onefile-child-grace-time": ["子进程退出宽限", "停止单文件程序时留给子进程的毫秒数，可填 infinity。"],
+    "--onefile-as-archive": ["单文件归档格式", "让 onefile 使用可用 nuitka-onefile-unpack 解开的归档格式。"],
+    "--onefile-no-dll": ["单文件不使用 DLL", "Windows 单文件下改用可执行文件而不是 DLL 承载 Python 代码。"],
+    "--noinclude-data-files": ["排除数据文件", "按文件名模式排除数据文件，和包含数据文件相反。"],
+    "--include-data-files-external": ["外部数据文件", "把数据文件放在 onefile 二进制外部而不是内部。"],
+    "--include-raw-dir": ["原样包含目录", "把整个目录按原样递归包含进产物。"],
+    "--include-distribution-metadata": ["包含分发元数据", "按分发名包含包的 metadata，有些包运行时会读取它。"],
+    "--noinclude-dlls": ["排除 DLL", "按文件名模式排除 DLL 文件。"],
+    "--include-windows-runtime-dlls": ["包含 Windows 运行库 DLL", "把 Windows C 运行库 DLL 一起放进产物。"],
+    "--warn-implicit-exceptions": ["警告隐式异常", "编译时对隐式异常发出警告，便于发现潜在问题。"],
+    "--warn-unusual-code": ["警告可疑代码", "编译时对不常见或可疑的代码发出警告。"],
+    "--nowarn-mnemonic": ["屏蔽指定警告", "屏蔽指定助记码的警告。每行一个助记码。"],
+    "--run": ["打包后立即运行", "编译完成后立即运行产物或导入模块，可能拖住当前流程。"],
+    "--debugger": ["用调试器运行", "编译完成后在 gdb/lldb 这类调试器里运行产物。"],
+    "--debugger-choice": ["选择调试器", "指定要使用的调试器名称。"],
+    "--user-package-configuration-file": ["自定义包配置", "给 Nuitka 提供额外的 YAML 包配置，控制 DLL、隐藏依赖和精简项。"],
+    "--full-compat": ["完全兼容模式", "强制与 CPython 行为完全一致，仅供测试，不建议正式使用。"],
+    "--file-reference-choice": ["__file__ 取值方式", "runtime、original 或 frozen，决定打包后程序里 __file__ 的值。"],
+    "--module-name-choice": ["__name__ 取值方式", "runtime 或 original，决定模块模式下 __name__ 与 __package__ 的取值。"],
+    "--output-folder-name": ["输出文件夹名", "单目录模式下的产物文件夹名称，会自动加 .dist 后缀。"],
+    "--no-pyi-file": ["不生成 .pyi", "不生成扩展模块的 .pyi 文件。"],
+    "--no-pyi-stubs": ["不生成 .pyi 存根", "不调用 stubgen 生成 .pyi 存根。"],
+    "--deployment": ["部署模式", "关闭帮助定位兼容性问题的调试代码，让正式产物更干净。"],
+    "--no-deployment-flag": ["部署模式单项关闭", "保留部署模式，只关闭其中某个子项。"],
+    "--force-runtime-environment-variable": ["强制运行环境变量", "在产物运行时强制某个环境变量为指定值。"],
+    "--debug-self-forking": ["调试自重启", "调试 Nuitka 遇到进程自我重启时的行为。"],
+    "--no-debug-immortal-assumptions": ["关闭不可变对象假设检查", "关闭 --debug 时对 Python 3.12+ immortal 对象的检查。"],
+    "--no-debug-c-warnings": ["关闭 C 编译警告", "关闭 --debug 包含的 C 编译警告检查。"],
+    "--unstripped": ["保留调试信息", "在目标文件里保留调试信息，便于用调试器排查。"],
+    "--debug-profile-runtime": ["运行时性能分析", "启用基于 vmprof 的运行性能分析，目前并不稳定。"],
+    "--trace-execution": ["执行跟踪", "运行时在执行每行代码前输出跟踪信息，日志会非常多。"],
+    "--xml": ["导出内部结构 XML", "把优化后的程序内部结构写到指定 XML 文件。"],
+    "--experimental": ["启用实验功能", "启用 Nuitka 的实验特性，可能没有实际效果。"],
+    "--low-memory": ["低内存模式", "减少并行 C 编译任务、使用更省内存的编译方式。"],
+    "--create-environment-from-report": ["从报告创建环境", "根据报告文件在指定路径创建一个新的虚拟环境。"],
+    "--generate-c-only": ["只生成 C 代码", "只生成 C 源码而不编译成二进制，通常用于调试，产物不会出现。"],
+    "--devel-missing-code-helpers": ["报告缺失代码助手", "Nuitka 开发用：报告尝试使用但还不存在的类型代码助手。"],
+    "--devel-missing-trust": ["报告可信任导入", "Nuitka 开发用：报告本可信任但当前没有信任的导入。"],
+    "--devel-recompile-c-only": ["仅重编译 C 部分", "Nuitka 开发用，不是增量编译，需要已有的生成文件。"],
+    "--devel-internal-graph": ["内部优化图", "Nuitka 开发用：生成优化过程内部图，不适合完整的大型程序。"],
+    "--devel-profile-compilation": ["编译性能分析", "Nuitka 开发用：用 cProfile 分析编译耗时。"],
+    "--devel-performance-counts": ["性能计数器", "Nuitka 开发用：统计性能计数，不能使用时直接报错。"],
+    "--devel-generate-readable-code": ["生成可读 C 代码", "Nuitka 开发用：生成经过 clang-format 整理的可读 C 代码。"],
+    "--devel-data-composer-verbose": ["详细数据组合日志", "Nuitka 开发用：输出数据组合器的详细日志。"],
+    "--clean-cache": ["清理缓存", "编译前清理指定缓存，填 all 表示全部。"],
+    "--force-dll-dependency-cache-update": ["强制刷新依赖缓存", "强制更新依赖分析工具缓存，会明显变慢。"],
+    "--reproducible": ["可复现构建", "yes/no/auto，尽量让相同源码生成字节一致的产物。"],
+    "--static-libpython": ["静态链接 Python", "yes/no/auto，决定是否静态链接 Python 运行库。"],
+    "--cf-protection": ["控制流保护", "gcc 专用的 CFI 保护模式。"],
+    "--pgo-c": ["C 级 PGO", "开启 C 语言的配置文件引导优化，需要先跑一轮专门构建。"],
+    "--pgo-args": ["PGO 运行参数", "做 PGO 时传给被测程序的参数。"],
+    "--pgo-executable": ["PGO 可执行文件", "采集 PGO 信息时改用的可执行文件。"],
+    "--report-diffable": ["可比较报告", "报告里去掉时间和内存等会变化的数值，方便对比。"],
+    "--report-user-provided": ["报告自定义项", "向报告里加入自定义的 key=value 数据，可重复。"],
+    "--report-template": ["报告模板", "用模板生成报告，格式为 template:output。"],
+    "--show-scons": ["显示 Scons 调用", "显示 C 构建后端 Scons 执行的详细命令。"],
+    "--progress-bar": ["进度条模式", "选择进度条样式，如 auto、tqdm、rich。"],
+    "--show-memory": ["显示内存信息", "输出内存使用统计。"],
+    "--show-modules": ["显示包含的模块", "输出被包含的模块和 DLL 信息，Nuitka 推荐改用 --report。"],
+    "--show-plugin-usage": ["显示插件使用", "输出插件使用情况的详细信息。"],
+    "--show-modules-output": ["模块列表输出位置", "把 --show-modules 的结果写入文件，默认是标准输出。"],
+    "--verbose": ["详细输出", "输出 Nuitka 各阶段的详细信息，可能非常多。"],
+    "--verbose-output": ["详细输出位置", "把 --verbose 的结果写入文件，默认是标准输出。"],
+    "--force-stdout-spec": ["强制标准输出位置", "把程序的标准输出强制重定向到指定位置。"],
+    "--force-stderr-spec": ["强制标准错误位置", "把程序的标准错误强制重定向到指定位置。"],
+    "--noinclude-setuptools-mode": ["setuptools 处理方式", "遇到 setuptools 导入时的处理策略。"],
+    "--noinclude-pytest-mode": ["pytest 处理方式", "遇到 pytest 导入时的处理策略。"],
+    "--noinclude-unittest-mode": ["unittest 处理方式", "遇到 unittest 导入时的处理策略。"],
+    "--noinclude-pydoc-mode": ["pydoc 处理方式", "遇到 pydoc 导入时的处理策略。"],
+    "--noinclude-dask-mode": ["dask 处理方式", "遇到 dask 导入时的处理策略。"],
+    "--noinclude-numba-mode": ["numba 处理方式", "遇到 numba 导入时的处理策略。"],
+    "--noinclude-default-mode": ["默认处理方式", "上面这些包未单独设置时采用的默认策略。"],
+    "--noinclude-custom-mode": ["自定义包处理方式", "按模块名自定义处理策略，格式为模块名=策略。"],
+    "--show-anti-bloat-changes": ["显示精简改动", "标出 anti-bloat 插件对代码做了哪些改动。"],
+    "--playwright-include-browser": ["包含 Playwright 浏览器", "按名称包含 Playwright 浏览器，可填 all。"],
+    "--spacy-language-model": ["包含 spaCy 语言模型", "按名称包含 spaCy 语言模型，可填 all。"],
+    "--target": ["交叉编译目标", "指定交叉编译目标，目前仍处于实验阶段。"],
+    "--module-parameter": ["模块参数", "给某些包的编译期询问提供模块参数。"],
+    "--show-source-changes": ["显示源码改动", "展示 Nuitka 修改后的 Python 源码内容。"],
+    "--plugin-no-detection": ["关闭插件自动检测", "关闭插件的自动检测警告。"],
+    "--user-plugin": ["用户插件文件", "加载自定义 Nuitka 插件文件，可以写多个。"],
+    "--plugin-list": ["列出插件", "列出 Nuitka 内置插件后退出，这个参数不参与打包。"],
+    "--windows-uac-uiaccess": ["UAC UI Access", "限制程序只能从受信任位置启动并访问桌面。"],
+    "--windows-icon-from-exe": ["从 exe 复制图标", "复制另一个 exe 的图标。"],
+    "--target-arch": ["目标架构", "指定目标架构，交叉编译时使用。"],
+    "--show-anti-bloat-changes": ["显示精简改动", "标出 anti-bloat 插件对代码做了哪些改动。"],
+    "--include-data-dir": ["包含整个数据目录", "递归包含一个目录，每行一条「源目录=目标目录」。"],
+    "--include-data-files": ["包含数据文件", "包含零散文件，每行一条「源文件=目标位置」。"],
+    "--enable-plugins": ["启用 Nuitka 插件", "启用指定插件，每行一个插件名。"],
+    "--include-package": ["包含整个包", "把指定的包及其子模块打进产物。"],
+    "--include-module": ["包含单个模块", "把指定模块打进产物。"],
+    "--main": ["指定入口模块", "指定作为入口的 Python 文件，可替代命令行末尾的位置参数。"],
+    "--project": ["项目模式", "从当前目录的项目配置中读取编译参数。"],
+    "--onefile": ["单文件模式", "把程序压成一个独立 exe。旧式写法，标准模式仍在使用。"],
+    "--standalone": ["单目录模式", "生成一个包含 exe 和依赖的文件夹。旧式写法。"],
+    "--windows-console-mode": ["控制台窗口模式", "控制台窗口的显示策略，force / disable / attach / hide。"],
+    "--windows-icon-from-ico": ["程序图标", "给 exe 添加 .ico 图标。"],
+    "--windows-uac-admin": ["请求管理员权限", "让程序启动时申请管理员权限。"],
+    "--company-name": ["公司名称", "写入 exe 文件属性的公司名。"],
+    "--product-name": ["产品名称", "写入 exe 文件属性的产品名。"],
+    "--file-version": ["文件版本", "写入 exe 文件属性的文件版本。"],
+    "--product-version": ["产品版本", "写入 exe 文件属性的产品版本。"],
+    "--copyright": ["版权信息", "写入 exe 文件属性的版权文字。"],
+    "--output-filename": ["输出文件名", "指定生成的 exe 名称。"],
+    "--lto": ["链接时优化", "启用或关闭 LTO。"],
+    "--jobs": ["并行编译任务数", "同时运行的 C 编译任务数量。"],
+    "--show-progress": ["显示编译进度", "让 Nuitka 输出编译进度。"],
+    "--assume-yes-for-downloads": ["自动同意下载组件", "Nuitka 需要下载组件时不再逐项询问。"],
+    "--onefile-no-compression": ["单文件不压缩", "关闭单文件 payload 压缩，仅单文件模式可用。"]
+  }
+}

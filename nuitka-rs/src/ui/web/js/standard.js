@@ -57,7 +57,9 @@
     settingsPath: '',
     formPath: '',
     presets: [],
-    presetsDir: ''
+    presetsDir: '',
+    // 图形模式积木的显示方式，和图形模式的设置共用同一份 settings.json
+    blockLabelMode: 'both'
   };
   let pythonChoices = [];
 
@@ -79,6 +81,8 @@
   };
   let confirmResolve = null;
   let pythonResolve = null;
+  // 从模式选择直接进图形模式时，标准页还没初始化；第一次切回标准再补一次。
+  let standardBooted = false;
 
   /* ---------------- 通用 ---------------- */
 
@@ -1425,6 +1429,9 @@
       state.compilerSetting = settings.compiler || '';
       state.settingsPath = config.settings_path || '';
       state.formPath = config.form_path || '';
+      state.blockLabelMode = ['native', 'chinese', 'both'].includes(settings.block_label_mode)
+        ? settings.block_label_mode
+        : 'both';
       // 关掉自动保存就不碰表单，用户是想从空白开始
       if (state.autoSave && config.form) applyForm(config.form);
       paintSettings();
@@ -1441,7 +1448,8 @@
           auto_save_last: state.autoSave,
           presets: state.presetsEnabled,
           python: state.pythonSetting || '',
-          compiler: state.compilerSetting || ''
+          compiler: state.compilerSetting || '',
+          block_label_mode: state.blockLabelMode || 'both'
         }
       });
     } catch (error) {
@@ -1472,6 +1480,7 @@
       : (state.compilerSetting ? '这个路径下没有可用工具链' : '当前没有找到可用的编译器');
     $('optAutoSave').checked = state.autoSave;
     $('optPresets').checked = state.presetsEnabled;
+    if ($('blockLabelMode')) $('blockLabelMode').value = state.blockLabelMode || 'both';
     paintPresetVisibility();
     // 行为开关现在住在设置页：每次进来都按 state 重画一遍，免得显示和实际用的不一致
     $('optProgress').checked = state.progress;
@@ -1856,8 +1865,13 @@
     }
   });
 
-  $('openOut').addEventListener('click', function () {
-    if (state.outDir) bridge.invoke('open_path', { path: state.outDir });
+  $('openOut').addEventListener('click', async function () {
+    if (!state.outDir) return;
+    try {
+      await bridge.invoke('open_path', { path: state.outDir });
+    } catch (error) {
+      showModal('打不开输出目录', String(error && error.message ? error.message : error), 'warn');
+    }
   });
 
   $('buildAgain').addEventListener('click', function () {
@@ -1918,6 +1932,8 @@
 
   /* 从别处（比如打包前的 Python 提示）跳过来时也走这一套：返回按钮该回哪个页面按当前位置定 */
   function openSettingsPage() {
+    // 图形模式可能改过工具链/积木显示方式，进设置前从盘上补一次最新偏好。
+    refreshPrefsFromDisk();
     settingsFrom = $('pageBuild').classList.contains('hidden') ? 'config' : 'build';
     $('settingsBack').querySelector('span').textContent =
       settingsFrom === 'build' ? '返回打包进度' : '返回项目配置';
@@ -2141,7 +2157,7 @@
   $('openFeedback').addEventListener('click', showFeedbackPage);
 
   $('feedbackBack').addEventListener('click', function () {
-    showPage('about');
+    showPage('settings');
   });
 
   $('previewFeedbackLog').addEventListener('click', openFeedbackPreview);
@@ -2313,6 +2329,27 @@
     persistSettings();
   });
 
+  if ($('blockLabelMode')) {
+    $('blockLabelMode').addEventListener('change', function (event) {
+      state.blockLabelMode = ['native', 'chinese', 'both'].includes(event.target.value)
+        ? event.target.value
+        : 'both';
+      persistSettings();
+    });
+  }
+
+  if ($('openGraphMode')) {
+    $('openGraphMode').addEventListener('click', function () {
+      if (building) return;
+      if (state.autoSave && bridge) {
+        bridge.invoke('write_form', { form: formOf() }).catch(function () {});
+      }
+      if (window.NuitkaGraph && typeof window.NuitkaGraph.enterFromStandard === 'function') {
+        window.NuitkaGraph.enterFromStandard();
+      }
+    });
+  }
+
   $('exportConfig').addEventListener('click', async function () {
     if (!bridge) return;
     const button = $('exportConfig');
@@ -2423,15 +2460,10 @@
 
   $('primary').addEventListener('click', async function () {
     if (mode === 'enter') {
-      await bridge.invoke('enter_main');
-      document.body.classList.remove('wizard-mode');
-      wizard.classList.add('hidden');
-      main.classList.remove('hidden');
-      showPage('config');
-      update();
-      await loadConfig();
-      loadPresets();
-      loadEnv();
+      // “进入主界面”先不放大窗口，也不切页；在同一扇小窗里先让用户选择模式。
+      if (window.NuitkaMode && typeof window.NuitkaMode.showChooser === 'function') {
+        window.NuitkaMode.showChooser();
+      }
       return;
     }
     if (mode === 'retry') {
@@ -2501,9 +2533,97 @@
     });
   }
 
-  window.addEventListener('DOMContentLoaded', function () {
+  /* ---------------- 给模式选择和图形模式用的桥 ---------------- */
+
+  async function enterStandardMode(form, page) {
+    if (!bridge) return;
+    await bridge.invoke('enter_main');
+    document.body.classList.remove('wizard-mode');
+    if ($('wizard')) $('wizard').classList.add('hidden');
+    if ($('modeChooser')) $('modeChooser').classList.add('hidden');
+    if ($('graphRoot')) $('graphRoot').classList.add('hidden');
+    if ($('graphCenterLayer')) $('graphCenterLayer').classList.add('hidden');
+    if ($('graphDocsLayer')) $('graphDocsLayer').classList.add('hidden');
+    main.classList.remove('hidden');
+    showPage('config');
+
+    if (!standardBooted) {
+      standardBooted = true;
+      await loadConfig();
+      loadPresets();
+      await loadEnv();
+    } else {
+      await loadEnv();
+    }
+    if (form) {
+      applyForm(form);
+      update();
+      paintSettings();
+    }
+    paintSettings();
+    if (page === 'settings') {
+      openSettingsPage();
+    }
+  }
+
+  function snapshotForGraph() {
+    return {
+      form: formOf(),
+      blockLabelMode: state.blockLabelMode || 'both',
+      pythonPath: state.pythonPath || '',
+      ready: !!state.ready,
+      python: state.python || '',
+      compiler: state.compiler || '',
+      pythonSetting: state.pythonSetting || '',
+      compilerSetting: state.compilerSetting || '',
+      autoSave: state.autoSave,
+      presetsEnabled: state.presetsEnabled
+    };
+  }
+
+  // 图形模式改了设置后，标准模式再打开设置页时要看到新值，不能只信内存里的旧值。
+  async function refreshPrefsFromDisk() {
+    if (!bridge) return;
+    try {
+      const config = await bridge.invoke('read_config');
+      const settings = config.settings || {};
+      state.autoSave = settings.auto_save_last !== false;
+      state.presetsEnabled = settings.presets !== false;
+      state.pythonSetting = settings.python || '';
+      state.compilerSetting = settings.compiler || '';
+      state.blockLabelMode = ['native', 'chinese', 'both'].includes(settings.block_label_mode)
+        ? settings.block_label_mode
+        : 'both';
+      paintSettings();
+    } catch (error) {
+      // 设置读不到时保留旧值
+    }
+  }
+
+  window.__nuitkaStandard = {
+    enterStandard: enterStandardMode,
+    snapshot: snapshotForGraph,
+    applyForm: function (form) {
+      applyForm(form);
+      update();
+      paintSettings();
+    },
+    openSettingsPage: openSettingsPage,
+    refreshPrefs: refreshPrefsFromDisk,
+    getState: function () {
+      return state;
+    },
+  };
+
+  function startStandard() {
     loadPresets();
     loadPythonChoices();
     refreshStatus();
-  });
+  }
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', startStandard);
+  } else {
+    startStandard();
+  }
 })();

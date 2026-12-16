@@ -1,0 +1,78 @@
+<div id="wizard" class="wizard">
+  <div class="wizard-head">
+    <h1>准备编译环境</h1>
+    <p class="caption">Nuitka++ · 可视化 Nuitka 打包工具</p>
+  </div>
+
+  <div class="wizard-body">
+    <div class="status-line">
+      <span class="loader" id="ring" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span id="lead">正在检查编译环境…</span>
+    </div>
+
+    <section class="prepare hidden" id="preparePanel">
+      <div class="prepare-head">
+        <div class="prepare-heading">
+          <p class="prepare-stage" id="prepareStage" aria-live="polite">正在准备环境</p>
+          <p class="prepare-sub" id="prepareSub">解析下载地址…</p>
+        </div>
+        <span class="prepare-time" id="prepareTime">00:00</span>
+      </div>
+
+      <div class="progress" id="prepareProgress">
+        <div class="progress-fill" id="prepareFill"></div>
+      </div>
+
+      <div class="prepare-metrics">
+        <div class="metric">
+          <span class="metric-key">速度</span>
+          <span class="metric-val" id="prepareSpeed">—</span>
+        </div>
+        <div class="metric">
+          <span class="metric-key">流量</span>
+          <span class="metric-val" id="prepareBytes">等待下载</span>
+        </div>
+        <div class="metric">
+          <span class="metric-key">网络</span>
+          <span class="metric-val" id="prepareQuality">检测中</span>
+          <span class="signal" id="prepareSignal" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </div>
+        <div class="metric">
+          <span class="metric-key">剩余</span>
+          <span class="metric-val" id="prepareEta">—</span>
+        </div>
+      </div>
+
+      <div class="prepare-info-row">
+        <p class="prepare-info" id="prepareInfo">正在解析下载地址…</p>
+        <button class="link prepare-toggle" id="togglePrepareDetails" type="button" aria-expanded="false">显示详情</button>
+      </div>
+      <div class="prepare-details hidden" id="prepareDetails">
+        <pre class="prepare-log" id="prepareLog"></pre>
+      </div>
+    </section>
+
+    <section class="result hidden" id="result">
+      <header class="result-head">
+        <span class="verdict"><span class="dot" id="dot"></span><span id="levelText">—</span></span>
+      </header>
+      <dl class="facts">
+        <dt>Python</dt>
+        <dd><span id="pythonText">—</span><small class="path" id="pythonPath"></small></dd>
+        <dt>Nuitka</dt>
+        <dd id="nuitkaText">—</dd>
+        <dt>编译器</dt>
+        <dd id="compilerText">—</dd>
+      </dl>
+      <p class="tip" id="hint">—</p>
+    </section>
+  </div>
+
+  <div class="wizard-foot">
+    <span class="foot-mark">NUITKA++ / 0.4.0-1</span>
+    <span class="grow"></span>
+    <button class="btn secondary" id="prepare" title="选择 Python 版本并准备编译环境">准备环境</button>
+    <button class="btn primary" id="primary" disabled>请稍候</button>
+  </div>
+</div>
+

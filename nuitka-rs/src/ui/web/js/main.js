@@ -1,0 +1,47 @@
+// 壳页面只负责把各视图按顺序装进来，再按“模式选择 → 标准/图形”装配控制器。
+// 老的标准模式控制器仍在 js/standard.js 里，功能保持原样；新东西都拆在独立模块中。
+import { qs } from './core.js';
+
+const VIEWS = [
+  ['wizard', 'views/wizard.html'],
+  ['mode', 'views/mode.html'],
+  ['standard', 'views/standard.html'],
+  ['graph', 'views/graph.html'],
+  ['overlays', 'views/overlays.html'],
+];
+
+async function loadViews() {
+  const root = document.getElementById('ui-views');
+  for (const [name, url] of VIEWS) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('加载界面片段失败：' + url + ' (' + response.status + ')');
+    const html = await response.text();
+    const mount = document.createElement('div');
+    mount.dataset.view = name;
+    mount.innerHTML = html;
+    root.appendChild(mount);
+  }
+}
+
+async function boot() {
+  const root = document.getElementById('ui-views');
+  try {
+    await loadViews();
+  } catch (error) {
+    root.innerHTML = '<div class="modal-layer"><div class="modal"><h3>界面没有加载起来</h3><p>'
+      + String(error && error.message ? error.message : error)
+      + '</p></div></div>';
+    return;
+  }
+
+  // 顺序：模式选择、图形模式的入口先就位，标准模式控制器最后接管旧页面。
+  await import('./mode.js');
+  await import('./graph.js');
+  await import('./standard.js');
+}
+
+boot().catch((error) => {
+  console.error(error);
+  const fallback = qs('.state-fallback');
+  if (fallback) fallback.textContent = String(error && error.message ? error.message : error);
+});

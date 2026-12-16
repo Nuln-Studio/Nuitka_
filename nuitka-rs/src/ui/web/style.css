@@ -96,6 +96,19 @@ body::after {
 .hidden { display: none !important; }
 .grow { flex: 1 1 auto; }
 
+/* 拆分后的视图挂载层：让每个视图继续像直接挂在 body 下一样撑满剩余高度。 */
+#ui-views {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 挂载层本身不参与布局；否则已经隐藏内容的空视图容器也会分走高度，
+   搜索后参数变少、多出来的纵向空间就会被上面几个空视图吃掉，看起来像整块界面被压下去。 */
+#ui-views > [data-view] {
+  display: contents;
+}
+
 button,
 input { font: inherit; }
 
@@ -1250,6 +1263,23 @@ input { font: inherit; }
   font-family: var(--font-mono);
   font-size: 10.5px;
   color: var(--accent);
+}
+
+.version-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  line-height: 14px;
+  text-transform: uppercase;
+  vertical-align: 1px;
 }
 
 .about-tag {
