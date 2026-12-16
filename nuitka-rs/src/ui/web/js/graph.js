@@ -3,6 +3,7 @@
 import {
   bridge, events, $, qsa, escapeHtml, baseName, copyText, showLayer, debounce,
 } from './core.js';
+import { openFeedback } from './feedback.js';
 import {
   loadCatalogSource, buildCatalog, countUnavailable, isOptionSearchMatch,
 } from './graph-catalog.js';
@@ -35,9 +36,6 @@ const CATEGORY_CLASS = {
   '交叉编译': 'cat-extra',
   '其他': 'cat-extra',
 };
-
-const FEEDBACK_MAIL_KEY = 'nuitka.feedback.email';
-const FEEDBACK_MAIL = 'nuln_studio0707@163.com';
 
 const state = {
   model: createModel(DEFAULT_FORM),
@@ -76,10 +74,6 @@ const state = {
   suppressPaletteClick: false,
   expandedCommand: false,
   centerTab: 'general',
-  feedbackMeta: null,
-  feedbackMetaLoaded: false,
-  feedbackPreviewData: null,
-  feedbackBusy: false,
   graphModalResolver: null,
 };
 
@@ -1595,7 +1589,7 @@ function bindEvents() {
   $('gCancelBuild').addEventListener('click', cancelBuild);
   $('gOpenSettings').addEventListener('click', () => openCenter('general'));
   $('gOpenEnv').addEventListener('click', () => openCenter('env'));
-  $('gOpenFeedback').addEventListener('click', () => openCenter('feedback'));
+  $('gOpenFeedback').addEventListener('click', () => openGraphFeedback(false));
   $('gExportDiag').addEventListener('click', exportDiagnostics);
   $('gSwitchStandard').addEventListener('click', switchToStandard);
 
@@ -1665,10 +1659,23 @@ function afterProjectChange() {
 
 /* ---------------- 设置 / 环境 / 反馈抽屉 ---------------- */
 
+function openGraphFeedback(returnToSettings) {
+  closeCenter();
+  openFeedback({
+    getContext: function () {
+      return {
+        script: state.model.form.script || '',
+        outDir: state.model.form.out_dir || '',
+      };
+    },
+    onBack: returnToSettings ? function () { openCenter('general'); } : null,
+  });
+}
+
 function setCenterTab(tab) {
   state.centerTab = tab;
-  const titles = { general: '设置', env: '设置', behavior: '设置', feedback: '人民的意见', about: '关于' };
-  const kickers = { general: 'WORKBENCH', env: 'WORKBENCH', behavior: 'WORKBENCH', feedback: 'FEEDBACK', about: 'ABOUT' };
+  const titles = { general: '设置', env: '设置', behavior: '设置', about: '关于' };
+  const kickers = { general: 'WORKBENCH', env: 'WORKBENCH', behavior: 'WORKBENCH', about: 'ABOUT' };
   if ($('graphCenterTitle')) $('graphCenterTitle').textContent = titles[tab] || '设置';
   if ($('graphCenterKicker')) $('graphCenterKicker').textContent = kickers[tab] || 'WORKBENCH';
   qsa('#graphCenterTabs button').forEach((button) => {
@@ -1679,10 +1686,7 @@ function setCenterTab(tab) {
   qsa('.graph-center-pane').forEach((pane) => {
     pane.classList.toggle('hidden', pane.dataset.pane !== tab);
   });
-  if (tab === 'feedback') {
-    loadFeedbackMail();
-    loadFeedbackMeta(false);
-  } else if (tab === 'env') {
+  if (tab === 'env') {
     updateCenterEnvironment();
   } else if (tab === 'behavior') {
     syncCenterControls();
@@ -1732,17 +1736,6 @@ function syncCenterControls() {
   if ($('gOptAscii')) $('gOptAscii').checked = state.model.form.ascii_retry === true;
   if ($('gOptAutoSave')) $('gOptAutoSave').checked = state.prefs.autoSave !== false;
   if ($('gOptPresets')) $('gOptPresets').checked = state.prefs.presetsEnabled !== false;
-  if ($('gFeedbackEnv')) {
-    $('gFeedbackEnv').textContent = state.feedbackMeta && state.feedbackMeta.summary
-      ? state.feedbackMeta.summary
-      : '正在读取环境信息…';
-  }
-  if ($('gFeedbackPreviewHint')) {
-    const data = state.feedbackMeta;
-    if (!data) $('gFeedbackPreviewHint').textContent = '';
-    else if (data.log_available) $('gFeedbackPreviewHint').textContent = '日志 ' + data.log_total + ' 行，保留 ' + data.log_kept + ' 行';
-    else $('gFeedbackPreviewHint').textContent = '还没有打包日志';
-  }
 }
 
 async function persistPreferences() {
@@ -1791,7 +1784,13 @@ function bindCenterEvents() {
   });
   $('graphCenterTabs').addEventListener('click', (event) => {
     const button = event.target.closest('button[data-tab]');
-    if (button) setCenterTab(button.dataset.tab);
+    if (!button) return;
+    // 「人民的意见」和标准模式共用整页，不在这里再放一份简版表单。
+    if (button.dataset.tab === 'feedback') {
+      openGraphFeedback(true);
+      return;
+    }
+    setCenterTab(button.dataset.tab);
   });
 
   qsa('input[name="gBlockLabelMode"]').forEach((input) => {
@@ -1907,8 +1906,6 @@ function bindCenterEvents() {
     await persistPreferences();
   });
 
-  $('gPreviewFeedbackLog').addEventListener('click', showFeedbackPreview);
-  $('gSendFeedback').addEventListener('click', sendFeedback);
   $('graphCenterTabs').addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     closeCenter();
@@ -1920,118 +1917,6 @@ function bindCenterEvents() {
       toast('打不开官网：' + String(error && error.message ? error.message : error));
     }
   });
-}
-
-/* ---------------- 反馈 ---------------- */
-
-function feedbackError(message) {
-  const box = $('gFeedbackError');
-  box.textContent = message || '';
-  box.classList.toggle('hidden', !message);
-}
-
-function loadFeedbackMail() {
-  if ($('gFeedbackEmail') && !$('gFeedbackEmail').value) {
-    try {
-      const saved = localStorage.getItem(FEEDBACK_MAIL_KEY);
-      if (saved) $('gFeedbackEmail').value = saved;
-    } catch (error) {
-      // 记不住邮箱不影响发信
-    }
-  }
-}
-
-async function loadFeedbackMeta(force) {
-  if (!bridge) return null;
-  if (state.feedbackMeta && !force) {
-    updateCenterEnvironment();
-    syncCenterControls();
-    return state.feedbackMeta;
-  }
-  try {
-    const data = await bridge.invoke('feedback_preview', {
-      request: { script: state.model.form.script || '', out_dir: state.model.form.out_dir || '' },
-    });
-    state.feedbackMeta = data;
-    state.feedbackMetaLoaded = true;
-    syncCenterControls();
-    return data;
-  } catch (error) {
-    if ($('gFeedbackEnv')) $('gFeedbackEnv').textContent = '环境信息读取失败';
-    return null;
-  }
-}
-
-function renderFeedbackPreview(data) {
-  const parts = [];
-  if ($('gOptFeedbackEnv').checked && data.environment) parts.push('【环境信息】\n' + data.environment);
-  if (data.log_available) {
-    parts.push('【打包日志（已脱敏）】\n' + (data.log || '（这次打包没有可用的日志行）'));
-  } else {
-    parts.push('【打包日志（已脱敏）】\n还没有打包日志，这次不会附带日志。');
-  }
-  $('gFeedbackPreview').textContent = parts.join('\n\n');
-  $('gFeedbackPreview').classList.remove('hidden');
-}
-
-async function showFeedbackPreview() {
-  if (!bridge) return;
-  $('gFeedbackPreview').classList.remove('hidden');
-  $('gFeedbackPreview').textContent = '正在读取并脱敏日志…';
-  try {
-    const data = await loadFeedbackMeta(true);
-    if (data) renderFeedbackPreview(data);
-  } catch (error) {
-    $('gFeedbackPreview').textContent = '读取日志失败：' + String(error && error.message ? error.message : error);
-  }
-}
-
-async function sendFeedback() {
-  if (state.feedbackBusy || !bridge) return;
-  feedbackError('');
-  const content = $('gFeedbackText').value.trim();
-  const email = $('gFeedbackEmail').value.trim();
-  if (!content) {
-    feedbackError('先写下您的需求，再点发送');
-    $('gFeedbackText').focus();
-    return;
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    feedbackError('请留一个能收到回信的邮箱');
-    $('gFeedbackEmail').focus();
-    return;
-  }
-  state.feedbackBusy = true;
-  $('gSendFeedback').disabled = true;
-  $('gFeedbackStatus').textContent = '正在整理并提交反馈…';
-  try {
-    const sent = await bridge.invoke('send_feedback', {
-      request: {
-        content,
-        email,
-        include_env: $('gOptFeedbackEnv').checked,
-        include_log: $('gOptFeedbackLog').checked,
-        script: state.model.form.script || '',
-        out_dir: state.model.form.out_dir || '',
-      },
-    });
-    try { localStorage.setItem(FEEDBACK_MAIL_KEY, email); } catch (error) { /* 忽略 */ }
-    if (sent.delivered) {
-      $('gFeedbackStatus').textContent = '已提交给 Nuln Studio，感谢反馈。';
-      await graphAlert('同志您好！', '感谢您的反馈。如果您的反馈有效，我们将尽快解决您的诉求！\n回信会发到 ' + email + '。');
-      $('gFeedbackText').value = '';
-    } else {
-      const detail = sent.detail ? '提交失败：' + sent.detail + '。' : '提交失败，可能是网络不通。';
-      $('gFeedbackStatus').textContent = detail + '完整内容已存档：' + (sent.path || '') + '，也可以手动发邮件。';
-      feedbackError('没能提交到反馈接口；完整内容已存档，可手动发到 ' + FEEDBACK_MAIL + '。');
-    }
-  } catch (error) {
-    $('gFeedbackStatus').textContent = '反馈没发出去，详细信息见 nuitka-rs.log。';
-    feedbackError(String(error && error.message ? error.message : error));
-  } finally {
-    state.feedbackBusy = false;
-    $('gSendFeedback').disabled = false;
-  }
 }
 
 /* ---------------- 打包 ---------------- */

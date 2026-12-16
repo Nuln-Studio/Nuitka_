@@ -2129,6 +2129,20 @@ input { font: inherit; }
 
 .feedback-sheet { padding-bottom: 18px; }
 
+/* 「人民的意见」整页：标准 / 图形模式共用，盖住各自的模式栏，从标题栏下开始 */
+.feedback-overlay {
+  position: fixed;
+  inset: var(--tb-h) 0 0 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-attachment: fixed;
+}
+
 /* 多行输入沿用单行输入的面，只把高度放开 */
 .feedback-text {
   height: auto;

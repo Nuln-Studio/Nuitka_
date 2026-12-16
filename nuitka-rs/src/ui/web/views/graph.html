@@ -296,26 +296,6 @@
           </div>
         </section>
 
-        <section class="graph-center-pane hidden" data-pane="feedback">
-          <div class="gset-block">
-            <h3>人民的意见</h3>
-            <p>以人民的名义，倾听用户的声音。反馈会通过 HTTPS 提交，并附上脱敏后的环境与日志副本。</p>
-            <label class="field"><span class="label">反馈内容</span><textarea class="input feedback-text" id="gFeedbackText" rows="4" placeholder="诉说您的需求" spellcheck="false"></textarea></label>
-            <label class="field"><span class="label">回信邮箱</span><input class="input" id="gFeedbackEmail" type="email" placeholder="请留个邮箱，群众的呼声，句句有回应" autocomplete="email"></label>
-            <div class="switches">
-              <label class="switch-row"><span class="switch-text"><strong>附带环境信息</strong><small id="gFeedbackEnv">正在读取…</small></span><span class="switch"><input type="checkbox" id="gOptFeedbackEnv" checked><i class="knob"></i></span></label>
-              <label class="switch-row"><span class="switch-text"><strong>附带最新打包日志（已脱敏）</strong><small id="gFeedbackPreviewHint"></small></span><span class="switch"><input type="checkbox" id="gOptFeedbackLog" checked><i class="knob"></i></span></label>
-            </div>
-            <div class="control-row">
-              <button class="btn secondary small" id="gPreviewFeedbackLog" type="button">预览日志</button>
-              <button class="btn primary small" id="gSendFeedback" type="button"><svg class="ic"><use href="#ic-send"/></svg>反馈给 Nuln Studio</button>
-            </div>
-            <p class="gset-error hidden" id="gFeedbackError"></p>
-            <pre class="gset-report hidden" id="gFeedbackPreview"></pre>
-            <p class="gset-hint" id="gFeedbackStatus"></p>
-          </div>
-        </section>
-
         <section class="graph-center-pane hidden" data-pane="about">
           <div class="graph-about">
             <div class="about-brand">
