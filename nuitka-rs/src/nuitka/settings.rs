@@ -265,11 +265,6 @@ pub(crate) fn save_settings(settings: &Settings) -> Result<(), String> {
     write_json(&path, settings)
 }
 
-pub(crate) fn save_form(form: &Form) -> Result<(), String> {
-    let path = form_path().ok_or_else(|| "定位不到程序目录".to_string())?;
-    write_json(&path, form)
-}
-
 pub(crate) fn export_to(
     path: &Path,
     form: &Form,
@@ -340,20 +335,9 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_str(trim_bom(&text)).ok()
 }
 
-/// 先写临时文件再改名：写到一半断电也不会把原配置写坏。
+/// 和工程快照共用原子写入：旧配置在替换成功前始终留在原处。
 fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value)
-        .map_err(|error| format!("编码配置失败：{error}"))?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| format!("创建目录失败：{error}"))?;
-    }
-    let temp = path.with_extension("json.tmp");
-    std::fs::write(&temp, text).map_err(|error| format!("写入配置失败：{error}"))?;
-    // Windows 上 rename 不覆盖已有文件，先删旧的再换
-    if path.exists() {
-        std::fs::remove_file(path).map_err(|error| format!("替换旧配置失败：{error}"))?;
-    }
-    std::fs::rename(&temp, path).map_err(|error| format!("保存配置失败：{error}"))
+    super::atomic::write_json(path, value).map_err(|error| format!("保存配置失败：{error}"))
 }
 
 fn now_text() -> String {
@@ -412,7 +396,7 @@ mod tests {
         let read: Form = read_json(&path).expect("读表单");
         assert_eq!(read.script, form.script);
         assert_eq!(read.mode, "standalone");
-        // 第二次保存要能覆盖旧文件（Windows 的 rename 不覆盖）
+        // 第二次保存要能原子覆盖旧文件
         form.name = "第二次".to_string();
         write_json(&path, &form).expect("覆盖写表单");
         let again: Form = read_json(&path).expect("再读表单");

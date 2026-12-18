@@ -1,4 +1,5 @@
 mod env_check;
+pub(crate) mod atomic;
 pub(crate) mod bootstrap;
 pub(crate) mod build;
 pub(crate) mod deps;
@@ -13,6 +14,7 @@ pub(crate) mod msvc_install;
 pub(crate) mod path_env;
 pub(crate) mod paths;
 pub(crate) mod presets;
+pub(crate) mod project;
 pub(crate) mod python_discovery;
 pub(crate) mod scangcc;
 pub(crate) mod scanmsvc;

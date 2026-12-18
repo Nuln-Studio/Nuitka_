@@ -796,6 +796,23 @@ input { font: inherit; }
 .env-dot.warn { background: var(--warn); }
 .env-dot.bad { background: var(--bad); }
 
+/* 工程实时保存状态：标准模式环境栏与图形模式顶栏共用。 */
+.project-save-state {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.project-save-state[data-state="saved"] { color: var(--ok); }
+.project-save-state[data-state="saving"] { color: var(--accent); }
+.project-save-state[data-state="error"],
+.project-save-state[data-state="blocked"] { color: var(--bad); font-weight: 600; }
+
 .env-text {
   min-width: 0;
   font-family: var(--font-mono);

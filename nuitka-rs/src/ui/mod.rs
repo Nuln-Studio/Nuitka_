@@ -9,6 +9,9 @@ use crate::nuitka::bootstrap::{
 };
 use crate::nuitka::build;
 use crate::nuitka::feedback;
+use crate::nuitka::project::{
+    CLOSE_FLUSH_EVENT, LoadedProject, ProjectInput, ProjectStore, SaveReceipt,
+};
 use crate::nuitka::settings::{self as config, Form, Imported, Loaded, Settings};
 use crate::nuitka::{EnvStatus, Report};
 
@@ -63,8 +66,31 @@ fn write_settings(payload: Settings) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn write_form(form: Form) -> Result<(), String> {
-    config::save_form(&form)
+fn load_project(store: tauri::State<'_, ProjectStore>) -> LoadedProject {
+    store.load()
+}
+
+/// 工程写入在阻塞线程里做；同步命令会占用窗口事件循环，慢盘时连关闭都会卡住。
+#[tauri::command]
+async fn save_project(
+    app: AppHandle,
+    revision: u64,
+    project: ProjectInput,
+) -> Result<SaveReceipt, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<ProjectStore>().save(revision, project)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// 前端的最后一次提交已经返回（不论成功、停用还是失败）后，办理真正的窗口关闭。
+#[tauri::command]
+fn confirm_close(app: AppHandle) {
+    let _ = app.state::<ProjectStore>().confirm_close();
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.close();
+    }
 }
 
 #[tauri::command]
@@ -619,6 +645,43 @@ fn detach_console() {
     }
 }
 
+/// 关闭前只做一件事：让渲染进程把已经发生的修改交给后端并等到写入返回。
+/// 实时保存仍是主路径；渲染进程卡死时超时放行，磁盘上的完整快照保持可用。
+fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() != "main" {
+        return;
+    }
+    let tauri::WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    let app = window.app_handle();
+    match app.state::<ProjectStore>().request_close() {
+        nuitka::project::CloseDecision::Allow => {}
+        nuitka::project::CloseDecision::Wait => api.prevent_close(),
+        nuitka::project::CloseDecision::Flush => {
+            api.prevent_close();
+            if let Err(error) = window.emit(CLOSE_FLUSH_EVENT, ()) {
+                nuitka::log::error(&format!("请求前端提交最后一次工程修改失败：{error}"));
+                if app.state::<ProjectStore>().timeout_allow_close()
+                    && let Some(main) = app.get_webview_window("main")
+                {
+                    let _ = main.close();
+                }
+                return;
+            }
+            let timeout_app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1800));
+                if timeout_app.state::<ProjectStore>().timeout_allow_close()
+                    && let Some(main) = timeout_app.get_webview_window("main")
+                {
+                    let _ = main.close();
+                }
+            });
+        }
+    }
+}
+
 pub fn run() {
     detach_console();
     install_panic_hook();
@@ -634,12 +697,17 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .manage(ProjectStore::open(
+            nuitka::project::default_path(),
+            nuitka::settings::read_form(),
+        ))
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(Some(tauri::Theme::Light));
             }
             Ok(())
         })
+        .on_window_event(handle_window_event)
         .invoke_handler(tauri::generate_handler![
             scan,
             env_status,
@@ -651,7 +719,9 @@ pub fn run() {
             pick_any_file,
             read_config,
             write_settings,
-            write_form,
+            load_project,
+            save_project,
+            confirm_close,
             presets_list,
             presets_dir,
             presets_reset,

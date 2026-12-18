@@ -3,6 +3,7 @@
     <span class="env-dot" id="envDot"></span>
     <span class="env-text" id="envText">正在检测环境…</span>
     <span class="grow"></span>
+    <span class="project-save-state" id="standardProjectSaveState" role="status" aria-live="polite">自动保存已开启</span>
     <button class="link" id="exportDiag"><svg class="ic"><use href="#ic-doc"/></svg>导出诊断</button>
     <button class="link" id="openSettings"><svg class="ic"><use href="#ic-gear"/></svg>设置</button>
     <button class="link" id="envToggle"><svg class="ic"><use href="#ic-info"/></svg>详情</button>
@@ -336,8 +337,8 @@
 
                 <label class="switch-row">
                   <span class="switch-text">
-                    <strong>自动记住上一次项目配置</strong>
-                    <small>下次打开沿用上次的脚本、输出目录与参数</small>
+                    <strong>实时自动保存当前工程</strong>
+                    <small>每次修改立即原子写入本机恢复槽，下次打开自动恢复；关闭后不自动写入或恢复</small>
                   </span>
                   <span class="switch"><input type="checkbox" id="optAutoSave" checked><i class="knob"></i></span>
                 </label>
@@ -444,7 +445,7 @@
               <img src="app-icon.png" alt="" width="52" height="52" draggable="false">
               <div class="about-id">
                 <h3>Nuitka++</h3>
-                <span class="about-version" id="aboutVersion">0.4.0-2</span><span class="version-badge">Beta</span>
+                <span class="about-version" id="aboutVersion">0.4.0-3-beta</span>
                 <p class="about-tag">基于 Rust 的 Nuitka 图形化打包工具</p>
               </div>
               <span class="grow"></span>
@@ -502,4 +503,3 @@
 
   </div>
 </div>
-

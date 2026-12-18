@@ -570,6 +570,86 @@ export function selectedIds(model) {
   return model.order.filter((id) => model.selected.has(id));
 }
 
+/**
+ * 快照恢复后按保存的积木顺序重排。已经失效或重复的 id 忽略；
+ * 新版目录新增、旧快照里没有的已选积木保持在末尾，仍能正常组成命令。
+ */
+export function restoreModelOrder(model, savedOrder) {
+  const existing = [...new Set(model.order)];
+  const active = new Set(existing);
+  const ordered = [];
+  for (const id of Array.isArray(savedOrder) ? savedOrder : []) {
+    const text = String(id || '');
+    if (active.has(text) && !ordered.includes(text)) ordered.push(text);
+  }
+  model.order = ordered.concat(existing.filter((id) => !ordered.includes(id)));
+  return model.order;
+}
+
+/** 保存搭建区的完整事实：哪些积木被选中、各自的值，以及顺序。空字符串也必须保留。 */
+export function captureGraphModel(model) {
+  const blocks = [];
+  for (const id of model.order) {
+    if (!model.selected.has(id)) continue;
+    blocks.push({ id, value: JSON.parse(JSON.stringify(model.selected.get(id))) });
+  }
+  return { order: blocks.map((block) => block.id), blocks };
+}
+
+function normalizedSavedValue(option, value, model) {
+  if (value === undefined || value === null) return defaultActivationValue(option, model);
+  switch (option.valueKind) {
+    case 'switch':
+    case 'none':
+      return true;
+    case 'list':
+      return Array.isArray(value) ? value.map((item) => String(item)) : [];
+    case 'number': {
+      const number = Number(value);
+      return Number.isFinite(number) && number > 0 ? number : defaultActivationValue(option, model);
+    }
+    default:
+      return String(value);
+  }
+}
+
+/**
+ * 恢复图形工程。
+ * - v2：以完整积木值恢复，所以空的路径、空的可选参数和图形专有开关不会消失。
+ * - v1：旧快照只有顺序；表单重建时漏掉的已知积木通过目录默认为“已选中但尚未填写”。
+ * - 表单模式保存后 blocks 为空且不是 legacy：只排序表单能表达的积木，不凭空补回旧积木。
+ */
+export function restoreModelGraph(model, catalog, graph) {
+  const saved = graph && typeof graph === 'object' ? graph : {};
+  const blocks = Array.isArray(saved.blocks) ? saved.blocks : [];
+  const order = Array.isArray(saved.order) ? saved.order : [];
+  if (blocks.length) {
+    const seen = new Set();
+    model.selected.clear();
+    model.order = [];
+    for (const block of blocks) {
+      const id = String((block && block.id) || '');
+      const option = catalog.byId.get(id);
+      if (!option || seen.has(id)) continue;
+      seen.add(id);
+      model.selected.set(id, normalizedSavedValue(option, block.value, model));
+      model.order.push(id);
+    }
+    // 保存过完整积木时，块数组本身就是搭建顺序；order 只用于旧快照。
+    return model.order;
+  }
+  if (saved.legacy === true) {
+    for (const id of order) {
+      if (model.selected.has(id)) continue;
+      const option = catalog.byId.get(id);
+      if (!option) continue;
+      model.selected.set(id, defaultActivationValue(option, model));
+      model.order.push(id);
+    }
+  }
+  return restoreModelOrder(model, order);
+}
+
 /** 设置里的“显示编译进度/自动下载”是同一组参数开关的另一个入口。 */
 export function setOptionSelected(model, catalog, id, want) {
   if (want) {

@@ -1,4 +1,8 @@
 import { openFeedback } from './feedback.js';
+import {
+  claimProjectNotice, getProjectPath, initProjectStore, onProjectStatus, saveStandardProject,
+  setAutoSaveEnabled,
+} from './project-store.js';
 
 (function () {
   const bridge = window.__TAURI__ && window.__TAURI__.core;
@@ -1016,6 +1020,19 @@ import { openFeedback } from './feedback.js';
     hint.textContent = targetPath();
   }
 
+  function renderProjectStatus(status) {
+    const node = $('standardProjectSaveState');
+    if (!node) return;
+    node.textContent = status.label;
+    node.dataset.state = status.kind;
+    node.title = status.detail || '';
+  }
+
+  function projectChanged(options) {
+    if (!bridge) return;
+    saveStandardProject(formOf(), options);
+  }
+
   function bindSegmented(id, key) {
     const group = $(id);
     group.addEventListener('click', function (event) {
@@ -1026,6 +1043,7 @@ import { openFeedback } from './feedback.js';
         child.classList.toggle('on', child === button);
       });
       update();
+      projectChanged();
     });
   }
 
@@ -1433,12 +1451,16 @@ import { openFeedback } from './feedback.js';
       state.blockLabelMode = ['native', 'chinese', 'both'].includes(settings.block_label_mode)
         ? settings.block_label_mode
         : 'both';
-      // 关掉自动保存就不碰表单，用户是想从空白开始
-      if (state.autoSave && config.form) applyForm(config.form);
-      paintSettings();
     } catch (error) {
       // 配置读不出来不影响打包，用默认值继续
     }
+    const loaded = await initProjectStore();
+    state.formPath = getProjectPath() || loaded.path || '';
+    // 关掉自动保存就不把旧恢复槽带回界面，用户是想从空白开始。
+    if (state.autoSave && loaded.project) applyForm(loaded.project.form);
+    paintSettings();
+    const notice = claimProjectNotice();
+    if (notice) showModal('工程恢复提示', notice, 'warn');
   }
 
   async function persistSettings() {
@@ -1491,7 +1513,7 @@ import { openFeedback } from './feedback.js';
     $('optDegrade').checked = state.degrade;
     $('optAscii').checked = state.asciiRetry;
     $('settingsFiles').textContent = state.settingsPath ? '软件设置  ' + state.settingsPath : '';
-    $('settingsFormPath').textContent = state.formPath ? '上次配置  ' + state.formPath : '';
+    $('settingsFormPath').textContent = state.formPath ? '工程恢复槽  ' + state.formPath : '';
   }
 
   /* ---------------- 打包 ---------------- */
@@ -1606,13 +1628,6 @@ import { openFeedback } from './feedback.js';
     if (state.mode === 'onefile' && !(await ensureCompression())) return;
     if (!(await confirmPython())) return;
 
-    // 打包前先记住这份配置：失败也能从上次的参数直接重试
-    if (state.autoSave && bridge) {
-      bridge.invoke('write_form', { form: formOf() }).catch(function () {
-        // 存不上不影响打包
-      });
-    }
-
     building = true;
     setBuildHead('running');
     $('buildScript').textContent = baseName(state.script);
@@ -1691,6 +1706,7 @@ import { openFeedback } from './feedback.js';
     if (!picked) return;
     state.script = picked;
     update();
+    projectChanged();
     paintPresetCommandFromSelection();
   });
 
@@ -1700,6 +1716,7 @@ import { openFeedback } from './feedback.js';
     if (!picked) return;
     state.outDir = picked;
     update();
+    projectChanged();
     paintPresetCommandFromSelection();
   });
 
@@ -1709,16 +1726,19 @@ import { openFeedback } from './feedback.js';
     if (!picked) return;
     state.icon = picked;
     update();
+    projectChanged();
   });
 
   $('appName').addEventListener('input', function (event) {
     state.name = event.target.value.trim();
     update();
+    projectChanged();
   });
 
   $('extraArgs').addEventListener('input', function (event) {
     state.extra = event.target.value;
     update();
+    projectChanged();
   });
 
   // 数据目录/文件：一行一条「源=目标」，路径里有空格也不用引号
@@ -1732,11 +1752,13 @@ import { openFeedback } from './feedback.js';
   $('dataDirs').addEventListener('input', function (event) {
     state.includeDataDirs = splitDataLines(event.target.value);
     update();
+    projectChanged();
   });
 
   $('dataFiles').addEventListener('input', function (event) {
     state.includeDataFiles = splitDataLines(event.target.value);
     update();
+    projectChanged();
   });
 
   $('optProgress').addEventListener('change', function (event) {
@@ -1779,11 +1801,10 @@ import { openFeedback } from './feedback.js';
   $('settingsPresetOpen').addEventListener('click', openPresetDir);
   $('settingsPresetImport').addEventListener('click', importPreset);
 
-  /* 开关是行为偏好：在设置页里一改就落盘，别等到下次打包才记住。
-     但用户关掉「自动记住上一次项目配置」时就不写盘——那等于他连路径也不想被记住。 */
+  /* 开关是行为偏好：在设置页里一改就落盘。
+     工程内容则统一走 project-store：只要自动保存开启，每次修改都立即提交。 */
   function saveSwitches() {
-    if (!bridge || !state.autoSave) return;
-    bridge.invoke('write_form', { form: formOf() }).catch(function () {});
+    projectChanged();
   }
 
   $('resetForm').addEventListener('click', function () {
@@ -1833,6 +1854,7 @@ import { openFeedback } from './feedback.js';
       child.classList.toggle('on', index === 0);
     });
     update();
+    projectChanged();
   });
 
   $('copyCmd').addEventListener('click', async function () {
@@ -2088,6 +2110,8 @@ import { openFeedback } from './feedback.js';
 
   $('optAutoSave').addEventListener('change', function (event) {
     state.autoSave = event.target.checked;
+    setAutoSaveEnabled(state.autoSave);
+    if (state.autoSave) projectChanged({ preserveGraph: true });
     persistSettings();
   });
 
@@ -2103,9 +2127,6 @@ import { openFeedback } from './feedback.js';
   if ($('openGraphMode')) {
     $('openGraphMode').addEventListener('click', function () {
       if (building) return;
-      if (state.autoSave && bridge) {
-        bridge.invoke('write_form', { form: formOf() }).catch(function () {});
-      }
       if (window.NuitkaGraph && typeof window.NuitkaGraph.enterFromStandard === 'function') {
         window.NuitkaGraph.enterFromStandard();
       }
@@ -2145,6 +2166,7 @@ import { openFeedback } from './feedback.js';
         return;
       }
       applyForm(imported.form);
+      projectChanged();
       state.pythonSetting = imported.python || '';
       state.compilerSetting = imported.compiler || '';
       await persistSettings();
@@ -2376,6 +2398,8 @@ import { openFeedback } from './feedback.js';
       return state;
     },
   };
+
+  onProjectStatus(renderProjectStatus);
 
   function startStandard() {
     loadPresets();

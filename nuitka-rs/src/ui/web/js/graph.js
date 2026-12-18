@@ -8,9 +8,14 @@ import {
   loadCatalogSource, buildCatalog, countUnavailable, isOptionSearchMatch,
 } from './graph-catalog.js';
 import {
+  claimProjectNotice, getGraphState, initProjectStore, onProjectStatus, rememberGraphState,
+  saveGraphProject, setAutoSaveEnabled,
+} from './project-store.js';
+import {
   DEFAULT_FORM, createModel, applyFormToModel, applyExtraText, composeForm,
   buildRequest, blockedInfo, activateOption, removeOption, clearOptional, selectedIds,
-  setOptionSelected, validateModel, findConflictsForSelection,
+  setOptionSelected, validateModel, findConflictsForSelection, restoreModelGraph,
+  captureGraphModel,
 } from './graph-model.js';
 
 const CATEGORY_CLASS = {
@@ -70,7 +75,7 @@ const state = {
   revision: 0,
   previewSequence: 0,
   issues: [],
-  saveTimer: null,
+  projectNotice: '',
   suppressPaletteClick: false,
   expandedCommand: false,
   centerTab: 'general',
@@ -111,6 +116,14 @@ function toast(message) {
     item.classList.add('is-out');
     setTimeout(() => item.remove(), 220);
   }, 2600);
+}
+
+function renderProjectStatus(status) {
+  const node = $('graphProjectSaveState');
+  if (!node) return;
+  node.textContent = status.label;
+  node.dataset.state = status.kind;
+  node.title = status.detail || '';
 }
 
 function quoteToken(token) {
@@ -313,24 +326,28 @@ async function prepareGraph(snapshot) {
   await loadEnvStatus();
 
   const config = await readConfigSafe();
+  const loaded = await initProjectStore();
   state.prefs = snapshot ? prefsFromSnapshot(snapshot) : prefsFromSettings(config.settings);
+  setAutoSaveEnabled(state.prefs.autoSave !== false);
   let form;
+  let savedGraph = getGraphState();
   if (snapshot && snapshot.form) {
     form = snapshot.form;
-  } else if (state.prefs.autoSave && config.form) {
-    form = config.form;
+  } else if (loaded.project) {
+    form = loaded.project.form;
   } else {
     form = DEFAULT_FORM;
+    savedGraph = { order: [], blocks: [], legacy: false };
   }
+  state.projectNotice = claimProjectNotice();
 
   await ensureCatalog(false);
   state.model = createModel(form);
   applyFormToModel(state.model, form, state.catalog);
+  restoreModelGraph(state.model, state.catalog, savedGraph);
+  rememberGraphState(captureGraphModel(state.model));
   state.issues = validateModel(state.model, state.catalog);
 
-  if (state.prefs.autoSave && bridge) {
-    bridge.invoke('write_form', { form: composeForm(state.model, state.catalog) }).catch(() => {});
-  }
   updateCatalogMeta();
   renderAll();
 }
@@ -363,6 +380,11 @@ async function activateGraph(fromStandard) {
     // 先把加载状态亮出来，再开始可能较慢的 help 探测。
     await prepareGraph(snapshot);
     $('graphRoot').classList.remove('is-booting');
+    if (state.projectNotice) {
+      const notice = state.projectNotice;
+      state.projectNotice = '';
+      graphAlert('工程恢复提示', notice);
+    }
   } catch (error) {
     state.bootError = String(error && error.message ? error.message : error);
     setCatalogLoading(false);
@@ -1714,9 +1736,6 @@ function behaviorSwitch(controlId, formField) {
     }
     state.model.form[formField] = input.checked;
     markDirty();
-    if (formField === 'smoke' || formField === 'degrade' || formField === 'ascii_retry' || formField === 'python_hint') {
-      queueFormSave();
-    }
   });
 }
 
@@ -1898,7 +1917,9 @@ function bindCenterEvents() {
   });
   $('gOptAutoSave').addEventListener('change', async () => {
     state.prefs.autoSave = $('gOptAutoSave').checked;
+    setAutoSaveEnabled(state.prefs.autoSave);
     await persistPreferences();
+    if (state.prefs.autoSave) queueFormSave();
   });
   $('gOpenFullSettings').addEventListener('click', () => switchToStandard('settings'));
   $('gOptPresets').addEventListener('change', async () => {
@@ -2026,14 +2047,6 @@ async function startBuild() {
     if (!(await checkCompressionBeforeBuild(form))) return;
     if (!(await confirmPythonHint())) return;
 
-    if (state.prefs.autoSave) {
-      try {
-        await bridge.invoke('write_form', { form });
-      } catch (error) {
-        // 存不上不影响打包
-      }
-    }
-
     // 开始打包是明确动作：拿最新参数刷新一次命令，之后才启动。平时拖动、改值不会自动重算。
     const previewOk = await refreshCommand({ silent: true });
     if (!previewOk) {
@@ -2143,19 +2156,10 @@ function bindBuildEvents() {
 
 /* ---------------- 标准模式互转 ---------------- */
 
-async function writeFormNow() {
-  if (!bridge || !state.prefs.autoSave) return;
-  const form = composeForm(state.model, state.catalog);
-  await bridge.invoke('write_form', { form });
-}
-
 function queueFormSave() {
-  if (!bridge || !state.prefs.autoSave) return;
-  clearTimeout(state.saveTimer);
-  state.saveTimer = setTimeout(() => {
-    state.saveTimer = null;
-    writeFormNow().catch(() => {});
-  }, 650);
+  if (!bridge || !state.catalog) return;
+  // 不等待输入停下来：每次有效变化立刻交完整快照，由共享队列合并写盘。
+  saveGraphProject(composeForm(state.model, state.catalog), captureGraphModel(state.model));
 }
 
 async function switchToStandard(page) {
@@ -2165,9 +2169,6 @@ async function switchToStandard(page) {
   }
   if (!bridge) return;
   const form = composeForm(state.model, state.catalog);
-  if (state.prefs.autoSave) {
-    try { await bridge.invoke('write_form', { form }); } catch (error) { /* 内存里的 form 仍会带过去 */ }
-  }
   closeCenter();
   closeDocs();
   const api = window.__nuitkaStandard;
@@ -2222,6 +2223,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 bindEvents();
+onProjectStatus(renderProjectStatus);
 window.NuitkaGraph = {
   enterFromChooser,
   enterFromStandard,
