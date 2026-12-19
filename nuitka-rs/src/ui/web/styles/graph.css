@@ -591,19 +591,33 @@ body.is-block-dragging .graph-trash.is-forbidden { cursor: not-allowed !importan
 
 .graph-command-actions .copy-syntax-split { align-self: stretch; }
 .graph-command-actions .copy-syntax-main,
-.graph-command-actions .copy-syntax-toggle { height: 27px; }
-.graph-command-actions .copy-syntax-toggle {
-  border-color: var(--accent);
+.graph-command-actions .copy-syntax-split > .copy-syntax-toggle { height: 27px; }
+
+/* 箭头区和主按钮同色，靠一条 1px 半透明白线分隔；
+   -1px 负边距让两块重叠一像素：既压掉 inline-flex 相邻的亚像素缝，也让分隔线正好落在主按钮右缘。 */
+.graph-command-actions .copy-syntax-split > .copy-syntax-toggle {
+  width: 26px;
+  min-width: 26px;
+  margin-left: -1px;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-left-color: rgba(255, 255, 255, 0.24);
+  border-radius: 0 4px 4px 0;
   background: var(--accent);
   color: var(--accent-ink);
 }
-.graph-command-actions .copy-syntax-toggle:hover:not(:disabled) {
-  background: var(--accent-hi);
+.graph-command-actions .copy-syntax-split > .copy-syntax-toggle:hover:not(:disabled) {
   border-color: var(--accent-hi);
+  border-left-color: rgba(255, 255, 255, 0.34);
+  background: var(--accent-hi);
   color: var(--accent-ink);
 }
-.graph-command-actions .copy-syntax-toggle:disabled {
+.graph-command-actions .copy-syntax-split > .copy-syntax-toggle:active:not(:disabled) {
+  background: var(--accent);
+}
+.graph-command-actions .copy-syntax-split > .copy-syntax-toggle:disabled {
   border-color: var(--line);
+  border-left-color: var(--line);
   background: transparent;
   color: var(--ink-3);
 }
