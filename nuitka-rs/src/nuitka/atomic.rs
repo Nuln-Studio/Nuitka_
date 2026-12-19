@@ -290,12 +290,14 @@ mod tests {
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(0);
-        for revision in first_revision.. {
+        let mut revision = first_revision;
+        loop {
             write_json(
                 &path,
                 &json!({"revision": revision, "text": payload, "padding": "x".repeat(8192)}),
             )
             .expect("孩子进程保存");
+            revision = revision.wrapping_add(1);
         }
     }
 

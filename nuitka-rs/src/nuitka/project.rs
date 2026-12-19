@@ -707,6 +707,8 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    // 这里要的就是“清掉只读属性”，clippy 担心的 ACL 场景在测试临时文件上不存在
+    #[allow(clippy::permissions_set_readonly_false)]
     fn failed_commit_does_not_advance_revision_and_can_retry_the_same_snapshot() {
         let dir = temp_dir("write-failure");
         let path = dir.join("recovery").join("current-project.json");
