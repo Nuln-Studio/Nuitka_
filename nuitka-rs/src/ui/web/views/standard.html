@@ -168,7 +168,10 @@
       <footer class="footerbar">
         <span class="status" id="statusText">尚未选择入口脚本</span>
         <span class="grow"></span>
-        <button class="link" id="copyCmd"><svg class="ic"><use href="#ic-copy"/></svg><span>复制命令</span></button>
+        <span class="copy-syntax-split">
+          <button class="link copy-syntax-main" id="copyCmd" type="button" title="按 Nuitka 原生语法复制命令"><svg class="ic"><use href="#ic-copy"/></svg><span>复制命令</span></button>
+          <button class="copy-syntax-toggle" id="copyCmdSyntax" type="button" title="选择复制语法" aria-label="选择复制语法" aria-haspopup="dialog"><svg class="ic"><use href="#ic-chevron-down"/></svg></button>
+        </span>
         <button class="btn secondary" id="resetForm"><svg class="ic"><use href="#ic-reset"/></svg>重置</button>
         <button class="btn primary" id="startBuild" disabled><svg class="ic"><use href="#ic-run"/></svg>开始打包</button>
       </footer>
@@ -345,6 +348,14 @@
 
                 <label class="switch-row">
                   <span class="switch-text">
+                    <strong>复制命令时选择语法</strong>
+                    <small>在「复制命令」右侧显示语法菜单，可选 Nuitka 原生或 Nuitka++；关闭后直接复制上次使用的语法</small>
+                  </span>
+                  <span class="switch"><input type="checkbox" id="optCopySyntax" checked><i class="knob"></i></span>
+                </label>
+
+                <label class="switch-row">
+                  <span class="switch-text">
                     <strong>启用预设</strong>
                     <small>项目配置页底部显示打包预设；预设是程序目录下 presets 文件夹里的 JSON</small>
                   </span>
@@ -445,7 +456,7 @@
               <img src="app-icon.png" alt="" width="52" height="52" draggable="false">
               <div class="about-id">
                 <h3>Nuitka++</h3>
-                <span class="about-version" id="aboutVersion">0.4.0-3-beta</span>
+                <span class="about-version" id="aboutVersion">0.4.0-4</span>
                 <p class="about-tag">基于 Rust 的 Nuitka 图形化打包工具</p>
               </div>
               <span class="grow"></span>

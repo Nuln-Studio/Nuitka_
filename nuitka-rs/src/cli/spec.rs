@@ -191,6 +191,30 @@ pub(crate) const FLAGS: &[Flag] = &[
         ..flag("--no-download", Group::Build, "Nuitka 不自动下载缺失组件")
     },
     Flag {
+        pairs_with: &["--no-progress"],
+        ..flag("--progress", Group::Build, "让 Nuitka 输出编译进度（默认）")
+    },
+    Flag {
+        pairs_with: &["--progress"],
+        ..flag("--no-progress", Group::Build, "不向 Nuitka 传 --show-progress")
+    },
+    Flag {
+        pairs_with: &["--no-ascii-retry"],
+        ..flag(
+            "--ascii-retry",
+            Group::Build,
+            "中文路径导致失败时自动换纯英文工作区重试",
+        )
+    },
+    Flag {
+        pairs_with: &["--ascii-retry"],
+        ..flag(
+            "--no-ascii-retry",
+            Group::Build,
+            "关闭英文工作区自动重试（默认）",
+        )
+    },
+    Flag {
         value: Some("<python.exe>"),
         ..flag(
             "--python",

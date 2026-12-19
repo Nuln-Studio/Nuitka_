@@ -45,10 +45,20 @@ pub(crate) struct Settings {
     /// 图形模式的积木怎么显示：native（只显示参数本名）、chinese（只显示中文名）、both（本名大标题 + 中文副标题）
     #[serde(default = "block_label")]
     pub block_label_mode: String,
+    /// 复制命令时是否在按钮右侧显示语法选择入口（原生 Nuitka / Nuitka++）
+    #[serde(default = "yes")]
+    pub copy_syntax_picker: bool,
+    /// 最近一次选择复制的语法：native（Nuitka 原生）或 plus（Nuitka++）
+    #[serde(default = "copy_syntax_native")]
+    pub copy_syntax: String,
 }
 
 fn block_label() -> String {
     "both".to_string()
+}
+
+fn copy_syntax_native() -> String {
+    "native".to_string()
 }
 
 impl Default for Settings {
@@ -59,6 +69,8 @@ impl Default for Settings {
             python: String::new(),
             compiler: String::new(),
             block_label_mode: "both".to_string(),
+            copy_syntax_picker: true,
+            copy_syntax: copy_syntax_native(),
         }
     }
 }
@@ -361,6 +373,16 @@ mod tests {
     fn default_settings_keep_auto_save_on() {
         assert!(Settings::default().auto_save_last);
         assert!(Settings::default().python.is_empty());
+        assert!(Settings::default().copy_syntax_picker);
+        assert_eq!(Settings::default().copy_syntax, "native");
+    }
+
+    #[test]
+    fn legacy_settings_enable_copy_syntax_picker_by_default() {
+        let settings: Settings =
+            serde_json::from_str("{\"auto_save_last\":false}").expect("读旧设置");
+        assert!(settings.copy_syntax_picker);
+        assert_eq!(settings.copy_syntax, "native");
     }
 
     #[test]

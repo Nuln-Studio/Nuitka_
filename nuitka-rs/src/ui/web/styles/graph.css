@@ -589,6 +589,25 @@ body.is-block-dragging .graph-trash.is-forbidden { cursor: not-allowed !importan
   border-top: 1px solid var(--line);
 }
 
+.graph-command-actions .copy-syntax-split { align-self: stretch; }
+.graph-command-actions .copy-syntax-main,
+.graph-command-actions .copy-syntax-toggle { height: 27px; }
+.graph-command-actions .copy-syntax-toggle {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.graph-command-actions .copy-syntax-toggle:hover:not(:disabled) {
+  background: var(--accent-hi);
+  border-color: var(--accent-hi);
+  color: var(--accent-ink);
+}
+.graph-command-actions .copy-syntax-toggle:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink-3);
+}
+
 .graph-build-badge {
   flex: none;
   padding: 1px 6px;

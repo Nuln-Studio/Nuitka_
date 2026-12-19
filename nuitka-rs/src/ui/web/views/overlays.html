@@ -84,6 +84,36 @@
   </div>
 </div>
 
+<div class="modal-layer hidden" id="copySyntaxLayer">
+  <div class="modal copy-syntax-modal" role="dialog" aria-modal="true" aria-labelledby="copySyntaxTitle">
+    <h3 id="copySyntaxTitle">选择复制语法</h3>
+    <p>同一份当前配置可以写成两种命令，含义相同。选择后会把对应命令复制到剪贴板。</p>
+    <div class="copy-syntax-options">
+      <button class="copy-syntax-option" id="copySyntaxNative" data-syntax="native" type="button" aria-pressed="false">
+        <span class="copy-syntax-tag">原生</span>
+        <span class="copy-syntax-text">
+          <strong>Nuitka 原生语法</strong>
+          <small>直接调用当前 Python 的 Nuitka，例如 python -m nuitka --onefile ...</small>
+        </span>
+        <span class="copy-syntax-current hidden">当前</span>
+      </button>
+      <button class="copy-syntax-option" id="copySyntaxPlus" data-syntax="plus" type="button" aria-pressed="false">
+        <span class="copy-syntax-tag is-plus">N++</span>
+        <span class="copy-syntax-text">
+          <strong>Nuitka++ 语法</strong>
+          <small>调用 Nuitka++ 的打包命令，例如 nuitka-rs.exe --build app.py --onefile ...</small>
+        </span>
+        <span class="copy-syntax-current hidden">当前</span>
+      </button>
+    </div>
+    <p class="copy-syntax-error hidden" id="copySyntaxError" role="alert"></p>
+    <p class="modal-note">选中的语法会被记住；可在「设置 → 行为开关」关闭「复制命令时选择语法」。</p>
+    <div class="modal-actions">
+      <button class="btn secondary" id="copySyntaxCancel" type="button">取消</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-layer hidden" id="feedbackPreviewLayer">
   <div class="modal feedback-preview-modal" role="dialog" aria-modal="true" aria-labelledby="feedbackPreviewTitle">
     <h3 id="feedbackPreviewTitle">日志预览（已脱敏）</h3>

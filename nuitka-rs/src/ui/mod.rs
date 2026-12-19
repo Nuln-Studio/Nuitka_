@@ -296,6 +296,15 @@ fn preview_command(request: build::Request) -> String {
     build::command_line(&request)
 }
 
+/// 同一份请求的 Nuitka++ 写法。exe 用当前正在运行的这个，复制出去可直接执行。
+#[tauri::command]
+fn preview_plus_command(request: build::Request) -> String {
+    let executable = std::env::current_exe()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    build::plus_command_line(&request, &executable)
+}
+
 /// 图形模式的参数目录需要知道当前安装的 Nuitka 到底认哪些开关。
 ///
 /// 这里只把 `--help` 原样交给前端解析，不缓存、不联网：版本升级或换解释器后，
@@ -734,6 +743,7 @@ pub fn run() {
             send_feedback,
             open_feedback_mail,
             preview_command,
+            preview_plus_command,
             nuitka_help,
             compression_ready,
             install_compression,

@@ -96,6 +96,8 @@ struct Args {
     smoke: Option<bool>,
     degrade: Option<bool>,
     download: Option<bool>,
+    progress: Option<bool>,
+    ascii_retry: Option<bool>,
     install: Option<String>,
     install_dir: Option<PathBuf>,
     python_ver: Option<String>,
@@ -371,6 +373,22 @@ fn parse(raw: &[OsString]) -> CliResult<Args> {
                 reject_inline(&key, &inline)?;
                 args.download = Some(false);
             }
+            "--progress" => {
+                reject_inline(&key, &inline)?;
+                args.progress = Some(true);
+            }
+            "--no-progress" => {
+                reject_inline(&key, &inline)?;
+                args.progress = Some(false);
+            }
+            "--ascii-retry" => {
+                reject_inline(&key, &inline)?;
+                args.ascii_retry = Some(true);
+            }
+            "--no-ascii-retry" => {
+                reject_inline(&key, &inline)?;
+                args.ascii_retry = Some(false);
+            }
             "--install" => {
                 args.install = Some(next_value(raw, &mut index, inline, &key)?);
             }
@@ -609,6 +627,12 @@ fn resolve(args: &Args) -> CliResult<Effective> {
     }
     if let Some(value) = args.download {
         form.download = value;
+    }
+    if let Some(value) = args.progress {
+        form.progress = value;
+    }
+    if let Some(value) = args.ascii_retry {
+        form.ascii_retry = value;
     }
     form.plugins.extend(args.plugins.iter().cloned());
     form.include_packages
@@ -1931,6 +1955,48 @@ mod tests {
         assert_eq!(request.jobs, 8);
         assert!(request.no_compression);
         assert_eq!(request.lto, "yes");
+    }
+
+    #[test]
+    fn copied_plus_command_round_trips_to_the_same_build_request() {
+        let original = build::Request {
+            python: r"C:\Program Files\Python312\python.exe".to_string(),
+            script: r"D:\我的项目\main.py".to_string(),
+            out_dir: r"D:\我的项目\out dir".to_string(),
+            name: "演示 程序".to_string(),
+            icon: r"D:\我的项目\图标.ico".to_string(),
+            onefile: false,
+            console: true,
+            show_progress: false,
+            download: false,
+            smoke: true,
+            degrade: false,
+            ascii_retry: true,
+            compiler: "msvc:14.50".to_string(),
+            extra: r#"--include-data-dir="D:\我的项目\数据 文件=data" --follow-imports"#.to_string(),
+            plugins: vec!["pyside6".to_string(), "tk-inter".to_string()],
+            include_packages: vec!["mypkg".to_string()],
+            include_modules: vec!["mypkg.extra".to_string()],
+            include_data_dirs: vec!["assets=assets".to_string()],
+            include_data_files: vec!["a.txt=docs/a.txt".to_string()],
+            uac_admin: true,
+            uac_uiaccess: true,
+            company_name: "示例公司".to_string(),
+            product_name: "示例产品".to_string(),
+            file_version: "1.2.3.4".to_string(),
+            product_version: "1.2.3.4".to_string(),
+            copyright: "© 2026".to_string(),
+            jobs: 8,
+            no_compression: true,
+            lto: "no".to_string(),
+        };
+        // plus_arguments 就是完整命令去掉 exe 后的参数；喂给真正的 CLI 解析器，再还原成构建请求。
+        let words = build::plus_arguments(&original);
+        let borrowed: Vec<&str> = words.iter().map(String::as_str).collect();
+        let parsed = parse(&args_of(&borrowed)).expect("Nuitka++ 语法应能被自己的 CLI 解析");
+        let effective = resolve(&parsed).expect("解析后的配置应可生效");
+        let rebuilt = request_of(&effective);
+        assert_eq!(rebuilt, original);
     }
 
     #[test]

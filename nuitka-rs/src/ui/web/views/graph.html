@@ -120,7 +120,10 @@
         <pre id="graphCommand" class="graph-command-text" aria-live="polite">点击「刷新」生成当前命令</pre>
         <div class="graph-command-actions">
           <button class="btn secondary small" id="graphRefreshCommand" type="button"><svg class="ic"><use href="#ic-refresh"/></svg><span>刷新</span></button>
-          <button class="btn primary small" id="graphCopyCommand" type="button" disabled><svg class="ic"><use href="#ic-copy"/></svg><span>复制命令</span></button>
+          <span class="copy-syntax-split">
+            <button class="btn primary small copy-syntax-main" id="graphCopyCommand" type="button" disabled title="按 Nuitka 原生语法复制命令"><svg class="ic"><use href="#ic-copy"/></svg><span>复制命令</span></button>
+            <button class="btn primary small copy-syntax-toggle" id="graphCopyCommandSyntax" type="button" disabled title="选择复制语法" aria-label="选择复制语法" aria-haspopup="dialog"><svg class="ic"><use href="#ic-chevron-down"/></svg></button>
+          </span>
           <span class="grow"></span>
           <button class="link" id="graphExpandCommand" type="button" title="展开命令">展开</button>
         </div>
@@ -292,6 +295,7 @@
               <label class="switch-row"><span class="switch-text"><strong>内存不足时自动降级</strong><small>省掉单文件压缩、压低并行数</small></span><span class="switch"><input type="checkbox" id="gOptDegrade" checked><i class="knob"></i></span></label>
               <label class="switch-row"><span class="switch-text"><strong>中文路径自动换目录重试</strong><small>默认关闭；会自动复制工程到纯英文工作区</small></span><span class="switch"><input type="checkbox" id="gOptAscii"><i class="knob"></i></span></label>
               <label class="switch-row"><span class="switch-text"><strong>实时自动保存当前工程</strong><small>每次修改立即原子写入本机恢复槽；关闭后不自动写入或恢复</small></span><span class="switch"><input type="checkbox" id="gOptAutoSave" checked><i class="knob"></i></span></label>
+              <label class="switch-row"><span class="switch-text"><strong>复制命令时选择语法</strong><small>「复制命令」右侧显示语法菜单，可选 Nuitka 原生或 Nuitka++；关闭后直接复制上次使用的语法</small></span><span class="switch"><input type="checkbox" id="gOptCopySyntax" checked><i class="knob"></i></span></label>
               <label class="switch-row"><span class="switch-text"><strong>启用预设</strong><small>预设入口在标准模式，参数会同步给积木</small></span><span class="switch"><input type="checkbox" id="gOptPresets" checked><i class="knob"></i></span></label>
             </div>
           </div>
@@ -303,7 +307,7 @@
               <img src="app-icon.png" alt="" width="52" height="52" draggable="false">
               <div class="about-id">
                 <h3>Nuitka++</h3>
-                <span class="about-version" id="graphAboutVersion">0.4.0-3-beta</span>
+                <span class="about-version" id="graphAboutVersion">0.4.0-4</span>
                 <p class="about-tag">基于 Rust 的 Nuitka 图形化打包工具</p>
               </div>
               <span class="grow"></span>

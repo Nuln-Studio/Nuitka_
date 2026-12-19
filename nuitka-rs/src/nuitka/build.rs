@@ -163,7 +163,7 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub(crate) struct Request {
     #[serde(default)]
     pub python: String,
@@ -811,6 +811,143 @@ pub(crate) fn command_line(request: &Request) -> String {
             parts.push(quote(&argument));
         }
     }
+    parts.join(" ")
+}
+
+fn plus_value(args: &mut Vec<String>, flag: &str, value: &str) {
+    if !value.trim().is_empty() {
+        args.push(flag.to_string());
+        args.push(value.to_string());
+    }
+}
+
+/// 把界面这份请求写成 Nuitka++ 自己的命令行语法（不含 exe 本身）。
+///
+/// 这里必须覆盖请求里的全部打包字段：尤其是 `progress` / `ascii_retry`，
+/// 它们在 Nuitka++ 里也是行为开关，不能简单漏掉，否则“同一配置的另一种写法”
+/// 复制出去后会悄悄变成另一种打包行为。
+pub(crate) fn plus_arguments(request: &Request) -> Vec<String> {
+    let mut args = vec!["--build".to_string(), request.script.clone()];
+    plus_value(&mut args, "--out", &request.out_dir);
+    plus_value(&mut args, "--name", &request.name);
+    plus_value(&mut args, "--icon", &request.icon);
+    args.push(if request.onefile { "--onefile" } else { "--standalone" }.to_string());
+    args.push(if request.console { "--console" } else { "--windowed" }.to_string());
+    plus_value(&mut args, "--python", &request.python);
+    plus_value(&mut args, "--compiler", &request.compiler);
+    args.push(if request.show_progress { "--progress" } else { "--no-progress" }.to_string());
+    args.push(if request.download { "--download" } else { "--no-download" }.to_string());
+    args.push(if request.smoke { "--smoke" } else { "--no-smoke" }.to_string());
+    args.push(if request.degrade { "--degrade" } else { "--no-degrade" }.to_string());
+    args.push(if request.ascii_retry {
+        "--ascii-retry"
+    } else {
+        "--no-ascii-retry"
+    }.to_string());
+    for plugin in &request.plugins {
+        if !plugin.trim().is_empty() {
+            args.push("--plugin".to_string());
+            args.push(plugin.clone());
+        }
+    }
+    for package in &request.include_packages {
+        if !package.trim().is_empty() {
+            args.push("--include-package".to_string());
+            args.push(package.clone());
+        }
+    }
+    for module in &request.include_modules {
+        if !module.trim().is_empty() {
+            args.push("--include-module".to_string());
+            args.push(module.clone());
+        }
+    }
+    for pair in &request.include_data_dirs {
+        if !pair.trim().is_empty() {
+            args.push("--include-data-dir".to_string());
+            args.push(pair.clone());
+        }
+    }
+    for pair in &request.include_data_files {
+        if !pair.trim().is_empty() {
+            args.push("--include-data-file".to_string());
+            args.push(pair.clone());
+        }
+    }
+    if request.uac_admin {
+        args.push("--uac-admin".to_string());
+    }
+    if request.uac_uiaccess {
+        args.push("--uac-uiaccess".to_string());
+    }
+    plus_value(&mut args, "--company", &request.company_name);
+    plus_value(&mut args, "--product", &request.product_name);
+    plus_value(&mut args, "--file-version", &request.file_version);
+    plus_value(&mut args, "--product-version", &request.product_version);
+    plus_value(&mut args, "--copyright", &request.copyright);
+    if request.jobs > 0 {
+        args.push("--jobs".to_string());
+        args.push(request.jobs.to_string());
+    }
+    if request.no_compression {
+        args.push("--no-compression".to_string());
+    }
+    match request.lto.as_str() {
+        "yes" => args.push("--lto".to_string()),
+        "no" => args.push("--no-lto".to_string()),
+        _ => {}
+    }
+    plus_value(&mut args, "--extra", &request.extra);
+    args
+}
+
+/// Windows 参数转义（CommandLineToArgvW 规则）：引号前按反斜杠奇数规则转义，
+/// 末尾反斜杠在收引号前加倍。这样带引号的 `--extra` 和含空格的路径都能原样交给 exe。
+fn quote_plus_argument(value: &str) -> String {
+    let needs_quote = value.is_empty()
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || matches!(ch, '"' | '&' | '|' | '<' | '>' | '^' | '(' | ')'));
+    if !needs_quote {
+        return value.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut backslashes = 0;
+    for ch in value.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+            out.push(ch);
+        } else if ch == '"' {
+            out.push_str(&"\\".repeat(backslashes + 1));
+            out.push('"');
+            backslashes = 0;
+        } else {
+            backslashes = 0;
+            out.push(ch);
+        }
+    }
+    if backslashes > 0 {
+        out.push_str(&"\\".repeat(backslashes));
+    }
+    out.push('"');
+    out
+}
+
+/// 给界面看的 Nuitka++ 语法完整命令。和原生预览一样，和实际构建使用同一份请求。
+pub(crate) fn plus_command_line(request: &Request, executable: &str) -> String {
+    let executable = executable.trim();
+    let executable = executable.strip_prefix(r"\\?\").unwrap_or(executable);
+    let executable = if executable.is_empty() {
+        "nuitka-rs.exe"
+    } else {
+        executable
+    };
+    let mut parts = vec![quote_plus_argument(executable)];
+    parts.extend(
+        plus_arguments(request)
+            .iter()
+            .map(|argument| quote_plus_argument(argument)),
+    );
     parts.join(" ")
 }
 
@@ -2039,6 +2176,115 @@ FileNotFoundError: [Errno 2] No such file or directory: 'UI/Style1.qss'\n";
         assert!(args.contains(&"--output-filename=demo".to_string()));
         assert!(args.contains(&"--follow-imports".to_string()));
         assert_eq!(args.last().unwrap(), r"D:\work\main.py");
+    }
+
+    #[test]
+    fn writes_the_same_request_in_nuitka_plus_syntax() {
+        let args = plus_arguments(&sample());
+        assert_eq!(
+            args,
+            vec![
+                "--build",
+                r"D:\work\main.py",
+                "--out",
+                r"D:\out dir",
+                "--name",
+                "demo",
+                "--onefile",
+                "--windowed",
+                "--python",
+                r"C:\py\python.exe",
+                "--compiler",
+                "msvc:14.50",
+                "--progress",
+                "--download",
+                "--no-smoke",
+                "--degrade",
+                "--no-ascii-retry",
+                "--extra",
+                "--follow-imports",
+            ]
+        );
+
+        let line = plus_command_line(&sample(), r"D:\Nuitka++\nuitka-rs.exe");
+        assert!(line.starts_with(r"D:\Nuitka++\nuitka-rs.exe --build D:\work\main.py"));
+        assert!(line.contains(r#"--out "D:\out dir" --name demo --onefile --windowed"#));
+        assert!(line.contains("--extra --follow-imports"));
+    }
+
+    #[test]
+    fn plus_syntax_carries_all_build_fields_and_behavior_switches() {
+        let mut request = sample();
+        request.onefile = false;
+        request.console = true;
+        request.show_progress = false;
+        request.download = false;
+        request.smoke = true;
+        request.degrade = false;
+        request.ascii_retry = true;
+        request.icon = r"D:\icons\my app.ico".to_string();
+        request.plugins = vec!["pyside6".into(), "tk-inter".into()];
+        request.include_packages = vec!["mypkg".into()];
+        request.include_modules = vec!["mypkg.extra".into()];
+        request.include_data_dirs = vec!["assets=assets".into()];
+        request.include_data_files = vec!["a.txt=docs/a.txt".into()];
+        request.uac_admin = true;
+        request.uac_uiaccess = true;
+        request.company_name = "示例公司".into();
+        request.product_name = "示例产品".into();
+        request.file_version = "1.2.3.4".into();
+        request.product_version = "1.2.3.4".into();
+        request.copyright = "© 2026".into();
+        request.jobs = 8;
+        request.no_compression = true;
+        request.lto = "no".into();
+        let args = plus_arguments(&request);
+        for expected in [
+            "--standalone",
+            "--console",
+            "--no-progress",
+            "--no-download",
+            "--smoke",
+            "--no-degrade",
+            "--ascii-retry",
+            "--icon",
+            "--plugin",
+            "--include-package",
+            "--include-module",
+            "--include-data-dir",
+            "--include-data-file",
+            "--uac-admin",
+            "--uac-uiaccess",
+            "--company",
+            "--product",
+            "--file-version",
+            "--product-version",
+            "--copyright",
+            "--jobs",
+            "--no-compression",
+            "--no-lto",
+        ] {
+            assert!(args.iter().any(|item| item == expected), "缺少 {expected}: {args:?}");
+        }
+        assert!(args.windows(2).any(|pair| pair == ["--include-data-file", "a.txt=docs/a.txt"]));
+        assert!(args.windows(2).any(|pair| pair == ["--jobs", "8"]));
+        assert!(!args.iter().any(|item| item == "--standalone=false"));
+    }
+
+    #[test]
+    fn plus_syntax_quotes_spaces_embedded_quotes_and_trailing_backslashes() {
+        let mut request = sample();
+        request.extra = r#"--include-data-dir="D:\my assets=assets""#.to_string();
+        let line = plus_command_line(&request, r"C:\Program Files\Nuitka++\nuitka-rs.exe");
+        assert!(line.starts_with(r#""C:\Program Files\Nuitka++\nuitka-rs.exe" --build"#));
+        assert!(line.contains(r#"--extra "--include-data-dir=\"D:\my assets=assets\"""#), "{line}");
+
+        assert_eq!(
+            quote_plus_argument(r#"C:\dir with space\"#),
+            r#""C:\dir with space\\""#
+        );
+        // 不带空格或 cmd 特殊字符的参数保持干净，不额外包一层引号。
+        assert_eq!(quote_plus_argument("--onefile"), "--onefile");
     }
 
     #[test]

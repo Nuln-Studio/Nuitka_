@@ -5,6 +5,9 @@ import {
 } from './core.js';
 import { openFeedback } from './feedback.js';
 import {
+  COPY_SYNTAX_PLUS, chooseCopySyntax, copySyntaxName, normalizeCopySyntax,
+} from './copy-syntax.js';
+import {
   loadCatalogSource, buildCatalog, countUnavailable, isOptionSearchMatch,
 } from './graph-catalog.js';
 import {
@@ -56,7 +59,7 @@ const state = {
   },
   prefs: {
     autoSave: true, presetsEnabled: true, blockLabelMode: 'both',
-    pythonSetting: '', compilerSetting: '',
+    pythonSetting: '', compilerSetting: '', copySyntaxPicker: true, copySyntax: 'native',
   },
   search: '',
   showUnsupported: false,
@@ -68,6 +71,7 @@ const state = {
   buildStartedAt: 0,
   buildTimer: null,
   command: '',
+  plusCommand: '',
   commandRevision: -1,
   previewDirty: true,
   previewLoading: false,
@@ -81,6 +85,8 @@ const state = {
   centerTab: 'general',
   graphModalResolver: null,
 };
+
+let copyFeedbackTimer = null;
 
 /* ---------------- 小工具 ---------------- */
 
@@ -274,6 +280,8 @@ function prefsFromSettings(settings) {
     blockLabelMode: ['native', 'chinese', 'both'].includes(s.block_label_mode)
       ? s.block_label_mode
       : 'both',
+    copySyntaxPicker: s.copy_syntax_picker !== false,
+    copySyntax: normalizeCopySyntax(s.copy_syntax),
     pythonSetting: s.python || '',
     compilerSetting: s.compiler || '',
   };
@@ -286,6 +294,8 @@ function prefsFromSnapshot(snapshot) {
     blockLabelMode: ['native', 'chinese', 'both'].includes(snapshot.blockLabelMode)
       ? snapshot.blockLabelMode
       : 'both',
+    copySyntaxPicker: snapshot.copySyntaxPicker !== false,
+    copySyntax: normalizeCopySyntax(snapshot.copySyntax),
     pythonSetting: snapshot.pythonSetting || '',
     compilerSetting: snapshot.compilerSetting || '',
   };
@@ -306,6 +316,7 @@ async function readConfigSafe() {
 async function prepareGraph(snapshot) {
   state.bootError = '';
   state.command = '';
+  state.plusCommand = '';
   state.previewDirty = true;
   state.previewError = '';
   state.previewLoading = false;
@@ -687,6 +698,7 @@ function renderCanvas() {
 function updateCommandPanel() {
   const refresh = $('graphRefreshCommand');
   const copy = $('graphCopyCommand');
+  const chooser = $('graphCopyCommandSyntax');
   const label = $('graphCommand');
   const stale = $('graphCommandStale');
   const meta = $('graphCommandMeta');
@@ -696,6 +708,14 @@ function updateCommandPanel() {
   if (state.previewLoading) refresh.querySelector('span').textContent = '生成中…';
   else refresh.querySelector('span').textContent = '刷新';
   copy.disabled = !state.command || state.previewDirty || state.previewLoading;
+  const syntax = normalizeCopySyntax(state.prefs.copySyntax);
+  copy.title = '按' + copySyntaxName(syntax) + '语法复制命令';
+  if (chooser) {
+    chooser.classList.toggle('hidden', state.prefs.copySyntaxPicker === false);
+    chooser.disabled = copy.disabled;
+    chooser.title = '选择复制语法（当前：' + copySyntaxName(syntax) + '）';
+    chooser.setAttribute('aria-label', chooser.title);
+  }
 
   if (state.command) label.textContent = state.command;
   else if (state.previewError) label.textContent = '命令生成失败：' + state.previewError;
@@ -825,9 +845,13 @@ async function refreshCommand(options = {}) {
   try {
     const form = composeForm(state.model, state.catalog);
     const request = buildRequest(form, state.env);
-    const text = await bridge.invoke('preview_command', { request });
+    const [text, plusText] = await Promise.all([
+      bridge.invoke('preview_command', { request }),
+      bridge.invoke('preview_plus_command', { request }),
+    ]);
     if (sequence !== state.previewSequence) return false;
     state.command = text;
+    state.plusCommand = plusText;
     state.commandRevision = revision;
     state.previewDirty = state.revision !== revision;
     return true;
@@ -835,6 +859,7 @@ async function refreshCommand(options = {}) {
     if (sequence === state.previewSequence) {
       state.previewError = String(error && error.message ? error.message : error);
       state.command = '';
+      state.plusCommand = '';
       state.previewDirty = true;
     }
     return false;
@@ -846,15 +871,57 @@ async function refreshCommand(options = {}) {
   }
 }
 
+function flashGraphCopyLabel(copied, syntax) {
+  const label = $('graphCopyCommand').querySelector('span');
+  clearTimeout(copyFeedbackTimer);
+  label.textContent = copied ? '已复制' : '复制失败';
+  copyFeedbackTimer = setTimeout(() => {
+    label.textContent = '复制命令';
+    updateCommandPanel();
+  }, 1400);
+  $('graphCopyCommand').title = '已按' + copySyntaxName(syntax) + '语法复制命令';
+}
+
+function graphCommandForCopy(syntax) {
+  const text = normalizeCopySyntax(syntax) === COPY_SYNTAX_PLUS
+    ? state.plusCommand
+    : state.command;
+  if (!text || state.previewDirty || state.previewLoading) {
+    throw new Error('命令还没刷新，先点「刷新」生成最新命令。');
+  }
+  return text;
+}
+
 async function copyCommand() {
-  if (state.previewDirty || !state.command) {
+  if (state.previewDirty || !state.command || state.previewLoading) {
     toast('命令还没刷新，先点「刷新」生成最新命令。');
     return;
   }
-  const copied = await copyText(state.command);
-  const label = $('graphCopyCommand').querySelector('span');
-  label.textContent = copied ? '已复制' : '复制失败';
-  setTimeout(() => { label.textContent = '复制命令'; }, 1400);
+  const syntax = normalizeCopySyntax(state.prefs.copySyntax);
+  let copied = false;
+  try {
+    copied = await copyText(graphCommandForCopy(syntax));
+  } catch (error) {
+    toast(String(error && error.message ? error.message : error));
+    return;
+  }
+  flashGraphCopyLabel(copied, syntax);
+}
+
+async function chooseGraphCopySyntax() {
+  if (state.previewDirty || !state.command || state.previewLoading) {
+    toast('命令还没刷新，先点「刷新」生成最新命令。');
+    return;
+  }
+  const result = await chooseCopySyntax({
+    current: state.prefs.copySyntax,
+    commandFor: graphCommandForCopy,
+  });
+  if (!result) return;
+  state.prefs.copySyntax = result.syntax;
+  await persistPreferences();
+  updateCommandPanel();
+  flashGraphCopyLabel(true, result.syntax);
 }
 
 /* ---------------- 参数详情 ---------------- */
@@ -1598,7 +1665,8 @@ function bindEvents() {
   });
 
   $('graphRefreshCommand').addEventListener('click', () => refreshCommand());
-  $('graphCopyCommand').addEventListener('click', copyCommand);
+  $('graphCopyCommand').addEventListener('click', () => copyCommand());
+  $('graphCopyCommandSyntax').addEventListener('click', chooseGraphCopySyntax);
   $('graphExpandCommand').addEventListener('click', () => {
     state.expandedCommand = !state.expandedCommand;
     $('graphCommand').classList.toggle('is-expanded', state.expandedCommand);
@@ -1754,6 +1822,7 @@ function syncCenterControls() {
   if ($('gOptDegrade')) $('gOptDegrade').checked = state.model.form.degrade !== false;
   if ($('gOptAscii')) $('gOptAscii').checked = state.model.form.ascii_retry === true;
   if ($('gOptAutoSave')) $('gOptAutoSave').checked = state.prefs.autoSave !== false;
+  if ($('gOptCopySyntax')) $('gOptCopySyntax').checked = state.prefs.copySyntaxPicker !== false;
   if ($('gOptPresets')) $('gOptPresets').checked = state.prefs.presetsEnabled !== false;
 }
 
@@ -1767,6 +1836,8 @@ async function persistPreferences() {
         python: state.prefs.pythonSetting || '',
         compiler: state.prefs.compilerSetting || '',
         block_label_mode: state.prefs.blockLabelMode || 'both',
+        copy_syntax_picker: state.prefs.copySyntaxPicker !== false,
+        copy_syntax: normalizeCopySyntax(state.prefs.copySyntax),
       },
     });
     if (window.__nuitkaStandard && typeof window.__nuitkaStandard.refreshPrefs === 'function') {
@@ -1920,6 +1991,11 @@ function bindCenterEvents() {
     setAutoSaveEnabled(state.prefs.autoSave);
     await persistPreferences();
     if (state.prefs.autoSave) queueFormSave();
+  });
+  $('gOptCopySyntax').addEventListener('change', async () => {
+    state.prefs.copySyntaxPicker = $('gOptCopySyntax').checked;
+    updateCommandPanel();
+    await persistPreferences();
   });
   $('gOpenFullSettings').addEventListener('click', () => switchToStandard('settings'));
   $('gOptPresets').addEventListener('change', async () => {

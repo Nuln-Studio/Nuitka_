@@ -1,5 +1,8 @@
 import { openFeedback } from './feedback.js';
 import {
+  COPY_SYNTAX_PLUS, chooseCopySyntax, copySyntaxName, normalizeCopySyntax,
+} from './copy-syntax.js';
+import {
   claimProjectNotice, getProjectPath, initProjectStore, onProjectStatus, saveStandardProject,
   setAutoSaveEnabled,
 } from './project-store.js';
@@ -60,6 +63,8 @@ import {
     compilerSetting: '',
     autoSave: true,
     presetsEnabled: true,
+    copySyntaxPicker: true,
+    copySyntax: 'native',
     settingsPath: '',
     formPath: '',
     presets: [],
@@ -75,6 +80,7 @@ import {
   let settingsFrom = 'config';
   let preflight = false;
   let previewTimer = null;
+  let copyFeedbackTimer = null;
   let ticker = null;
   let startedAt = 0;
 
@@ -1015,6 +1021,7 @@ import {
     $('startBuild').disabled = building || !canBuild();
     $('resetForm').disabled = building;
     $('copyCmd').disabled = building;
+    updateCopySyntaxUi();
 
     const hint = $('targetHint');
     hint.textContent = targetPath();
@@ -1080,6 +1087,36 @@ import {
       no_compression: state.noCompression,
       lto: state.lto
     };
+  }
+
+  function updateCopySyntaxUi() {
+    const picker = $('copyCmdSyntax');
+    const copy = $('copyCmd');
+    if (!picker || !copy) return;
+    const enabled = state.copySyntaxPicker !== false;
+    const syntax = normalizeCopySyntax(state.copySyntax);
+    picker.classList.toggle('hidden', !enabled);
+    picker.disabled = building;
+    picker.title = '选择复制语法（当前：' + copySyntaxName(syntax) + '）';
+    picker.setAttribute('aria-label', picker.title);
+    copy.title = '按' + copySyntaxName(syntax) + '语法复制命令';
+  }
+
+  function flashCopyLabel(copied, syntax) {
+    const label = $('copyCmd').querySelector('span');
+    clearTimeout(copyFeedbackTimer);
+    label.textContent = copied ? '已复制' : '复制失败';
+    copyFeedbackTimer = setTimeout(function () {
+      label.textContent = '复制命令';
+      updateCopySyntaxUi();
+    }, 1400);
+  }
+
+  async function copyCommandText(syntax) {
+    const action = normalizeCopySyntax(syntax) === COPY_SYNTAX_PLUS
+      ? 'preview_plus_command'
+      : 'preview_command';
+    return bridge.invoke(action, { request: request() });
   }
 
   function paintSegment(id, value) {
@@ -1444,6 +1481,8 @@ import {
       const settings = config.settings || {};
       state.autoSave = settings.auto_save_last !== false;
       state.presetsEnabled = settings.presets !== false;
+      state.copySyntaxPicker = settings.copy_syntax_picker !== false;
+      state.copySyntax = normalizeCopySyntax(settings.copy_syntax);
       state.pythonSetting = settings.python || '';
       state.compilerSetting = settings.compiler || '';
       state.settingsPath = config.settings_path || '';
@@ -1472,7 +1511,9 @@ import {
           presets: state.presetsEnabled,
           python: state.pythonSetting || '',
           compiler: state.compilerSetting || '',
-          block_label_mode: state.blockLabelMode || 'both'
+          block_label_mode: state.blockLabelMode || 'both',
+          copy_syntax_picker: state.copySyntaxPicker !== false,
+          copy_syntax: normalizeCopySyntax(state.copySyntax)
         }
       });
     } catch (error) {
@@ -1503,6 +1544,8 @@ import {
       : (state.compilerSetting ? '这个路径下没有可用工具链' : '当前没有找到可用的编译器');
     $('optAutoSave').checked = state.autoSave;
     $('optPresets').checked = state.presetsEnabled;
+    if ($('optCopySyntax')) $('optCopySyntax').checked = state.copySyntaxPicker !== false;
+    updateCopySyntaxUi();
     if ($('blockLabelMode')) $('blockLabelMode').value = state.blockLabelMode || 'both';
     paintPresetVisibility();
     // 行为开关现在住在设置页：每次进来都按 state 重画一遍，免得显示和实际用的不一致
@@ -1858,23 +1901,29 @@ import {
   });
 
   $('copyCmd').addEventListener('click', async function () {
-    if (!state.script) return;
-    let text = '';
+    if (building || !state.script) return;
+    const syntax = normalizeCopySyntax(state.copySyntax);
+    let copied = false;
     try {
-      text = await bridge.invoke('preview_command', { request: request() });
+      copied = await copyText(await copyCommandText(syntax));
     } catch (error) {
       return;
     }
-    let copied = false;
-    try {
-      copied = await copyText(text);
-    } catch (error) {
-      copied = false;
-    }
     // 只换文字，不动整个按钮：textContent 会把里面的图标一起清掉
-    const label = $('copyCmd').querySelector('span');
-    label.textContent = copied ? '已复制' : '复制失败';
-    setTimeout(function () { label.textContent = '复制命令'; }, 1400);
+    flashCopyLabel(copied, syntax);
+  });
+
+  $('copyCmdSyntax').addEventListener('click', async function () {
+    if (building || !state.script) return;
+    const result = await chooseCopySyntax({
+      current: state.copySyntax,
+      commandFor: copyCommandText
+    });
+    if (!result) return;
+    state.copySyntax = result.syntax;
+    await persistSettings();
+    updateCopySyntaxUi();
+    flashCopyLabel(true, result.syntax);
   });
 
   $('startBuild').addEventListener('click', startBuild);
@@ -2112,6 +2161,12 @@ import {
     state.autoSave = event.target.checked;
     setAutoSaveEnabled(state.autoSave);
     if (state.autoSave) projectChanged({ preserveGraph: true });
+    persistSettings();
+  });
+
+  $('optCopySyntax').addEventListener('change', function (event) {
+    state.copySyntaxPicker = event.target.checked;
+    updateCopySyntaxUi();
     persistSettings();
   });
 
@@ -2361,7 +2416,9 @@ import {
       pythonSetting: state.pythonSetting || '',
       compilerSetting: state.compilerSetting || '',
       autoSave: state.autoSave,
-      presetsEnabled: state.presetsEnabled
+      presetsEnabled: state.presetsEnabled,
+      copySyntaxPicker: state.copySyntaxPicker !== false,
+      copySyntax: normalizeCopySyntax(state.copySyntax)
     };
   }
 
@@ -2373,6 +2430,8 @@ import {
       const settings = config.settings || {};
       state.autoSave = settings.auto_save_last !== false;
       state.presetsEnabled = settings.presets !== false;
+      state.copySyntaxPicker = settings.copy_syntax_picker !== false;
+      state.copySyntax = normalizeCopySyntax(settings.copy_syntax);
       state.pythonSetting = settings.python || '';
       state.compilerSetting = settings.compiler || '';
       state.blockLabelMode = ['native', 'chinese', 'both'].includes(settings.block_label_mode)
