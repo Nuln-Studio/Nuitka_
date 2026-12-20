@@ -38,6 +38,10 @@ async function boot() {
   await import('./mode.js');
   await import('./graph.js');
   await import('./standard.js');
+
+  // 视图都就位了再问要不要小N，她的开关在设置页里
+  const mascot = await import('./mascot.js');
+  mascot.initMascot();
 }
 
 boot().catch((error) => {

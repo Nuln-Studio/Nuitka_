@@ -4,6 +4,7 @@ import {
   bridge, events, $, qsa, escapeHtml, baseName, copyText, showLayer, debounce,
 } from './core.js';
 import { openFeedback } from './feedback.js';
+import { celebrate, isMascotOn, setMascotOn, buildStarted, buildFinished } from './mascot.js';
 import {
   COPY_SYNTAX_PLUS, chooseCopySyntax, copySyntaxName, normalizeCopySyntax,
 } from './copy-syntax.js';
@@ -1823,6 +1824,7 @@ function syncCenterControls() {
   if ($('gOptAscii')) $('gOptAscii').checked = state.model.form.ascii_retry === true;
   if ($('gOptAutoSave')) $('gOptAutoSave').checked = state.prefs.autoSave !== false;
   if ($('gOptCopySyntax')) $('gOptCopySyntax').checked = state.prefs.copySyntaxPicker !== false;
+  if ($('gOptMascot')) $('gOptMascot').checked = isMascotOn();
   if ($('gOptPresets')) $('gOptPresets').checked = state.prefs.presetsEnabled !== false;
 }
 
@@ -1998,6 +2000,11 @@ function bindCenterEvents() {
     await persistPreferences();
   });
   $('gOpenFullSettings').addEventListener('click', () => switchToStandard('settings'));
+  if ($('gOptMascot')) {
+    $('gOptMascot').addEventListener('change', () => {
+      setMascotOn($('gOptMascot').checked);
+    });
+  }
   $('gOptPresets').addEventListener('change', async () => {
     state.prefs.presetsEnabled = $('gOptPresets').checked;
     await persistPreferences();
@@ -2035,6 +2042,7 @@ function updateBuildProgress() {
 
 function lockForBuild(active) {
   state.building = active;
+  if (active) buildStarted(); else buildFinished();
   if (active) $('gBuildProgress').classList.remove('hidden');
   if (!active) clearInterval(state.buildTimer);
   updateWorkbench();
@@ -2161,6 +2169,7 @@ async function startBuild() {
           { label: '打开输出目录', value: 'open' },
           { label: '知道了', value: true, kind: 'primary' },
         ]);
+        celebrate();
         if (choice === 'open' && state.model.form.out_dir) {
           try {
             await bridge.invoke('open_path', { path: state.model.form.out_dir });
@@ -2176,6 +2185,7 @@ async function startBuild() {
         updateBuildProgress();
         const detail = notices.length ? result.detail + '\n\n' + notices.join('\n') : result.detail;
         await graphAlert('打包失败', detail);
+        celebrate('sad');
       }
     } catch (error) {
       state.buildStage = '打包失败';
@@ -2184,6 +2194,7 @@ async function startBuild() {
       lockForBuild(false);
       updateBuildProgress();
       await graphAlert('打包失败', pickBuildFailureText(error));
+      celebrate('sad');
     } finally {
       clearInterval(state.buildTimer);
       lockForBuild(false);

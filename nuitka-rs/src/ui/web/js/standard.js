@@ -1,4 +1,5 @@
 import { openFeedback } from './feedback.js';
+import { celebrate, isMascotOn, setMascotOn, buildStarted, buildFinished } from './mascot.js';
 import {
   COPY_SYNTAX_PLUS, chooseCopySyntax, copySyntaxName, normalizeCopySyntax,
 } from './copy-syntax.js';
@@ -1555,6 +1556,7 @@ import {
     $('optPythonHint').checked = state.pythonHint;
     $('optDegrade').checked = state.degrade;
     $('optAscii').checked = state.asciiRetry;
+    if ($('optMascot')) $('optMascot').checked = isMascotOn();
     $('settingsFiles').textContent = state.settingsPath ? '软件设置  ' + state.settingsPath : '';
     $('settingsFormPath').textContent = state.formPath ? '工程恢复槽  ' + state.formPath : '';
   }
@@ -1579,6 +1581,7 @@ import {
 
   function finishBuild() {
     building = false;
+    buildFinished();
     gaugeRunning = false;
     stopGaugeCreep();
     stopTicker();
@@ -1672,6 +1675,7 @@ import {
     if (!(await confirmPython())) return;
 
     building = true;
+    buildStarted();
     setBuildHead('running');
     $('buildScript').textContent = baseName(state.script);
     $('buildScript').title = state.script;
@@ -1718,6 +1722,7 @@ import {
         } else if (notices.length) {
           showModal('打包完成，但没有压缩', notices.join('\n'), 'warn');
         }
+        celebrate();
       } else {
         gaugeRunning = false;
         setGaugeState('failed');
@@ -1728,6 +1733,7 @@ import {
         const notices = result.notices || [];
         const detail = notices.length ? result.detail + '\n\n' + notices.join('\n') : result.detail;
         showModal('打包失败', detail);
+        celebrate('sad');
       }
     } catch (error) {
       gaugeRunning = false;
@@ -1736,6 +1742,7 @@ import {
       setStage('打包失败');
       setMeta('');
       showModal('打包失败', String(error));
+      celebrate('sad');
     } finally {
       finishBuild();
     }
@@ -2163,6 +2170,12 @@ import {
     if (state.autoSave) projectChanged({ preserveGraph: true });
     persistSettings();
   });
+
+  if ($('optMascot')) {
+    $('optMascot').addEventListener('change', function (event) {
+      setMascotOn(event.target.checked);
+    });
+  }
 
   $('optCopySyntax').addEventListener('change', function (event) {
     state.copySyntaxPicker = event.target.checked;
