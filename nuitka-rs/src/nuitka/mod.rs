@@ -35,6 +35,10 @@ pub(crate) struct Report {
     pub compilers: String,
     pub recommendation: String,
     pub selfcheck: String,
+    /// 依赖组件（Windows 上的 dependency walker）
+    pub components: String,
+    /// Nuitka 的 C 编译缓存（clcache）
+    pub cache: String,
 }
 
 #[derive(serde::Serialize)]
@@ -120,7 +124,16 @@ pub(crate) fn status() -> EnvStatus {
         .unwrap_or(false);
 
     let check = paths::base().and_then(|base| selfcheck::load(&base));
-    let verified = check.as_ref().map(|item| item.ok).unwrap_or(false);
+    // 老版本写的 selfcheck.json 里没有指纹，指纹对不上就一律当「没验证过」：
+    // 五天前那次通过，说明不了换了缓存层之后的今天还能通过。
+    let nuitka_version = nuitkas
+        .first()
+        .map(|item| item.version.to_string())
+        .unwrap_or_default();
+    let verified = check
+        .as_ref()
+        .map(|item| item.still_valid(&nuitka_version, &compiler_text))
+        .unwrap_or(false);
 
     let (ready, level, hint) = if has_python && has_nuitka && has_compiler {
         if verified && recommended {
@@ -129,10 +142,15 @@ pub(crate) fn status() -> EnvStatus {
             (true, "可用", "可以打包，但建议换用 3.11 以上的 Python。".to_string())
         } else {
             let hint = match check.as_ref() {
-                Some(outcome) if !outcome.detail.trim().is_empty() => {
+                // 真没过：把当初的失败原因带出来
+                Some(outcome) if !outcome.ok && !outcome.detail.trim().is_empty() => {
                     format!("上次编译自检未通过：{}", shorten(&outcome.detail, 80))
                 }
-                _ => "还没跑过编译自检，建议点「准备环境」验证一次。".to_string(),
+                Some(outcome) if outcome.ok => "上次自检是过了，但那是给旧环境发的通行证\
+（编译器、Nuitka 版本或编译缓存变了），现在得重新自检一次才能确认。"
+                    .to_string(),
+                Some(_) => "上次编译自检未通过，点「准备环境」再验一次。".to_string(),
+                None => "还没跑过编译自检，建议点「准备环境」验证一次。".to_string(),
             };
             (true, "待验证", hint)
         }
@@ -211,13 +229,32 @@ pub(crate) fn report() -> Report {
         scannuitka::report(&nuitkas, &Requirement::default())
     };
     let python_version = nuitkas.first().map(|item| item.python_version);
-    let (compilers, recommendation) = compiler_sections(python_version);
+    let nuitka_version = nuitkas
+        .first()
+        .map(|item| item.version.to_string())
+        .unwrap_or_default();
+    let (compilers, recommendation, compiler_label) = compiler_sections(python_version);
     let selfcheck_text = match paths::base().and_then(|base| selfcheck::load(&base)) {
-        Some(outcome) => format!(
-            "{}，编译器 {}，详情：{}",
-            if outcome.ok { "通过" } else { "未通过" },
+        Some(outcome) if !outcome.ok => format!(
+            "未通过，编译器 {}，详情：{}",
+            outcome.compiler, outcome.detail
+        ),
+        // 通过了但环境已经不是当时那个环境：这条结论不能挂在那儿当绿灯用
+        Some(outcome) if !outcome.still_valid(&nuitka_version, &compiler_label) => format!(
+            "上次通过（编译器 {}），但环境已经变了（现在 {} / {} / 缓存{}），\
+这条结论作废，建议重新自检",
             outcome.compiler,
-            outcome.detail
+            compiler_label,
+            if nuitka_version.is_empty() {
+                "Nuitka 未知".to_string()
+            } else {
+                format!("Nuitka {nuitka_version}")
+            },
+            build::cache_tag_text()
+        ),
+        Some(outcome) => format!(
+            "通过，编译器 {}，详情：{}",
+            outcome.compiler, outcome.detail
         ),
         None => "还没有跑过编译自检".to_string(),
     };
@@ -227,14 +264,63 @@ pub(crate) fn report() -> Report {
         compilers,
         recommendation,
         selfcheck: selfcheck_text,
+        components: components_section(),
+        cache: cache_section(),
     }
 }
 
-fn compiler_sections(python: Option<python_discovery::PyVersion>) -> (String, String) {
+/// Windows 上单文件 / 单目录必须有 dependency walker，缺了 Nuitka 只会吐一句 FATAL。
+/// 它由 Nuitka 自己下到缓存目录，所以这里查的是「下过没有」，不是「装没装」。
+fn components_section() -> String {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return "读不到 LOCALAPPDATA，无法判断 dependency walker".to_string();
+    };
+    let root = std::path::PathBuf::from(local)
+        .join("Nuitka")
+        .join("Nuitka")
+        .join("Cache")
+        .join("downloads")
+        .join("depends");
+    let mut arches = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            if entry.path().join("depends.exe").is_file() {
+                arches.push(entry.file_name().to_string_lossy().to_string());
+            }
+        }
+    }
+    if arches.is_empty() {
+        "还没有 dependency walker（depends.exe）。Windows 上单文件 / 单目录必须有它，\
+打包时允许自动下载（默许 --assume-yes-for-downloads）才会自动补上，\
+否则 Nuitka 会直接 FATAL 退出".to_string()
+    } else {
+        format!(
+            "dependency walker 已就绪（{}），单文件 / 单目录可以正常分析依赖",
+            arches.join("、")
+        )
+    }
+}
+
+/// clcache 的状态。这里说的是「有没有缓存可复用」，不是「环境坏没坏」：
+/// 新版 MSVC 上它写不进对象文件，打包时会自动绕开，功能不受影响。
+fn cache_section() -> String {
+    match build::cache_objects() {
+        None => "clcache 目录还没建过（第一次打包时会出现），不影响".to_string(),
+        Some(0) => "clcache 对象目录是空的，说明它在这台机器上从来没写成功过；\
+打包时会自动加 --disable-cache=ccache 绕过去，只是没有缓存可复用".to_string(),
+        Some(count) => format!("clcache 有 {count} 个对象在缓存里，正常复用"),
+    }
+}
+
+fn compiler_sections(python: Option<python_discovery::PyVersion>) -> (String, String, String) {
     let msvcs = scanmsvc::scan();
     let gccs = scangcc::scan();
     if msvcs.is_empty() && gccs.is_empty() {
-        return ("未发现 MSVC 或 gcc".to_string(), String::new());
+        return (
+            "未发现 MSVC 或 gcc".to_string(),
+            String::new(),
+            "未检测到编译器".to_string(),
+        );
     }
     let mut compilers = String::new();
     if let Some(python) = python {
@@ -246,14 +332,21 @@ fn compiler_sections(python: Option<python_discovery::PyVersion>) -> (String, St
     }
     compilers.push_str(&scanmsvc::report(&msvcs, python));
     compilers.push_str(&scangcc::report(&gccs));
+    let best_msvc = python.and_then(|python| scanmsvc::best(&msvcs, python));
+    let best_gcc = scangcc::best(&gccs);
     let recommendation = match python {
         None => "未找到 Nuitka，跳过需求判定".to_string(),
-        Some(python) => scanmsvc::best(&msvcs, python)
+        Some(python) => best_msvc
             .map(|item| format!("MSVC {}{}", item.toolset, item.status(python).hint()))
-            .or_else(|| scangcc::best(&gccs).map(|item| format!("gcc {}", item.version)))
+            .or_else(|| best_gcc.map(|item| format!("gcc {}", item.version)))
             .unwrap_or_else(|| "无可用编译器".to_string()),
     };
-    (compilers, recommendation)
+    // 指纹里的编译器写法和自检里 `Toolchain.label` 完全一致：MSVC 14.50.35717 / gcc 13.2
+    let label = best_msvc
+        .map(|item| format!("MSVC {}", item.toolset))
+        .or_else(|| best_gcc.map(|item| format!("gcc {}", item.version)))
+        .unwrap_or_else(|| "未检测到编译器".to_string());
+    (compilers, recommendation, label)
 }
 
 #[cfg(test)]

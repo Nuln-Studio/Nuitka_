@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use super::{log, toolchain};
+use super::{build, log, toolchain};
 
 /// 自检产物要打印这句话，才算真的跑起来了。
 const MARKER: &str = "nuitka-selfcheck-ok";
@@ -16,6 +16,10 @@ pub(crate) struct Outcome {
     pub compiler: String,
     pub at: u64,
     pub detail: String,
+    /// 结论对应的环境指纹（Nuitka 版本 + 编译器 + 缓存状态）。
+    /// 老文件里没这个字段，读出来是空串，一律按「不作数」处理。
+    #[serde(default)]
+    pub fingerprint: String,
 }
 
 pub(crate) fn file(base: &Path) -> PathBuf {
@@ -25,6 +29,21 @@ pub(crate) fn file(base: &Path) -> PathBuf {
 pub(crate) fn load(base: &Path) -> Option<Outcome> {
     let text = std::fs::read_to_string(file(base)).ok()?;
     serde_json::from_str(&text).ok()
+}
+
+/// 环境指纹：这三样一变，上次那句「通过」就不该再当今天的绿灯。
+///
+/// 只认真正会改变编译结果的变量——编译器换了、Nuitka 升级了、缓存层从能用变成不能用。
+/// 用户改个输出目录、换个脚本不算环境变化。
+pub(crate) fn fingerprint(nuitka: &str, compiler: &str) -> String {
+    format!("{nuitka}|{compiler}|{}", super::build::cache_tag())
+}
+
+impl Outcome {
+    /// 这次自检的结论对现在这台机器还算不算数。
+    pub(crate) fn still_valid(&self, nuitka: &str, compiler: &str) -> bool {
+        self.ok && !self.fingerprint.is_empty() && self.fingerprint == fingerprint(nuitka, compiler)
+    }
 }
 
 /// 真编一次：写一个最小脚本，用 Nuitka 打成 exe，再运行它看输出。
@@ -48,23 +67,26 @@ pub(crate) fn run<F: FnMut(&str)>(
     log::info(&format!("编译自检开始，编译器：{compiler}"));
     progress("编译自检：用 Nuitka 打一个最小程序（首次会慢一些）");
 
+    // 参数从打包那条链要：自检和真打包必须一字不差，否则自检通过也说明不了什么
+    let request = build::Request::selfcheck(
+        python,
+        &script,
+        &workspace,
+        compiler_flag(tool),
+    );
+    let mut args = build::arguments(&request);
+    // 坏掉的缓存层打包时会自动关掉，自检也得跟着关，不然它自己就会以同样的方式炸
+    if let Some(reason) = build::skip_broken_cache(&mut args) {
+        progress(&format!("编译自检：{reason}，这次不用缓存"));
+    }
+
     let mut command = crate::util::command(python);
     command
+        // 输出统一成 UTF-8，日志里中文路径才不会变成乱码
         .env("PYTHONIOENCODING", "utf-8")
-        .arg("-m")
-        .arg("nuitka")
-        .arg("--onefile")
-        // winlibs 已经由应用下好；这里只允许 Nuitka 自动补 Dependency Walker
-        .arg("--assume-yes-for-downloads")
-        .arg("--windows-console-mode=force")
-        .arg(format!("--output-dir={}", workspace.display()))
-        .arg("--output-filename=selfcheck");
+        .args(&args);
     if let Some(tool) = tool {
-        // 和真正打包用同一套后端参数，否则自检通过、真打包失败
-        command.args(&tool.nuitka_args);
-    }
-    command.arg(&script);
-    if let Some(tool) = tool {
+        // 和真正打包用同一套后端环境，否则自检通过、真打包失败
         tool.apply(&mut command);
     }
 
@@ -108,17 +130,42 @@ pub(crate) fn run<F: FnMut(&str)>(
 fn finish(base: &Path, ok: bool, compiler: String, detail: String) -> Outcome {
     let outcome = Outcome {
         ok,
-        compiler,
+        compiler: compiler.clone(),
         at: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|value| value.as_secs())
             .unwrap_or(0),
         detail,
+        fingerprint: fingerprint(&current_nuitka(), &compiler),
     };
     if let Ok(text) = serde_json::to_string_pretty(&outcome) {
         let _ = std::fs::write(file(base), text);
     }
     outcome
+}
+
+/// 自检当前用的 Nuitka 版本，和界面「Nuitka 4.1.3」那一行同源。
+pub(crate) fn current_nuitka() -> String {
+    super::select_nuitka()
+        .first()
+        .map(|item| item.version.to_string())
+        .unwrap_or_default()
+}
+
+/// 把选定的工具链翻成 `Request.compiler` 认的写法（"msvc:14.50" / "gcc"）。
+fn compiler_flag(tool: Option<&toolchain::Toolchain>) -> String {
+    let Some(tool) = tool else {
+        return String::new();
+    };
+    match tool.kind {
+        toolchain::Kind::Msvc => tool
+            .nuitka_args
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--msvc="))
+            .map(|version| format!("msvc:{version}"))
+            .unwrap_or_else(|| "msvc".to_string()),
+        toolchain::Kind::Gcc => "gcc".to_string(),
+    }
 }
 
 /// 跑一个命令并等它结束；输出直接写文件，避免管道塞满把子进程卡死。
@@ -203,6 +250,30 @@ mod tests {
     }
 
     #[test]
+    fn fingerprint_gate_drops_stale_or_missing_records() {
+        let mut outcome = Outcome {
+            ok: true,
+            compiler: "MSVC 14.50".to_string(),
+            at: 0,
+            detail: "通过".to_string(),
+            // 老版本写的文件里根本没有这个字段
+            fingerprint: String::new(),
+        };
+        assert!(!outcome.still_valid("4.1.3", "MSVC 14.50"));
+
+        outcome.fingerprint = fingerprint("4.1.3", "MSVC 14.50");
+        assert!(outcome.still_valid("4.1.3", "MSVC 14.50"));
+
+        // Nuitka 升级、编译器换代，旧结论一律作废
+        assert!(!outcome.still_valid("4.2.0", "MSVC 14.50"));
+        assert!(!outcome.still_valid("4.1.3", "MSVC 14.40"));
+
+        // 结论本身就是「没过」的，指纹再对也不算验证通过
+        outcome.ok = false;
+        assert!(!outcome.still_valid("4.1.3", "MSVC 14.50"));
+    }
+
+    #[test]
     fn failed_command_reports_exit_code() {
         let dir = scratch("exit");
         let log = dir.join("out.log");
@@ -235,7 +306,8 @@ mod tests {
         use super::super::toolchain;
 
         let base = paths::base().expect("安装目录");
-        let python = base.join("python").join("3.12").join("python.exe");
+        // 用这台机器实际选中的解释器：写死 base\python\3.12 只在「准备环境」装出来的目录里成立
+        let python = super::super::select_python().expect("Python").path;
         assert!(python.is_file(), "缺少 {}", python.display());
 
         let tool = toolchain::resolve(PyVersion::new(3, 12, 0));
@@ -244,5 +316,7 @@ mod tests {
         let outcome = run(&python, &base, tool.as_ref(), |stage| println!("{stage}"));
         println!("结果：{outcome:?}");
         assert!(outcome.ok, "{}", outcome.detail);
+        // 指纹必须跟着结论一起落盘，否则下次读出来是空串、又被判成没验证
+        assert!(!outcome.fingerprint.is_empty());
     }
 }

@@ -363,7 +363,10 @@ export function composeForm(model, catalog) {
   form.degrade = model.form.degrade !== false;
   form.ascii_retry = model.form.ascii_retry === true;
   form.progress = false;
-  form.download = false;
+  // 单文件/单目录在 Windows 上必须有 dependency walker（depends.exe），
+  // 拿不到它时 Nuitka 只会吐一句 FATAL 就退出。所以「允许自动下载组件」
+  // 必须跟标准模式一样默认开着，不能指望用户自己去积木列表里加那一块。
+  form.download = model.form.download !== false;
 
   for (const id of model.order) {
     const option = catalog.byId.get(id);

@@ -66,6 +66,9 @@ struct RunResult {
     cancelled: bool,
     /// 撞到 `--timeout` 被杀：和「用户取消」要分开，CI 靠退出码区分这两件事
     timed_out: bool,
+    /// 输出里出现过 clcache 取不到对象文件的行。
+    /// 单看 `failure` 认不出来：那里面只剩最后一句 FATAL，真正的证据早就滚过去了。
+    clcache_miss: bool,
 }
 
 fn next_task_id() -> u64 {
@@ -236,6 +239,48 @@ pub(crate) struct Request {
     pub lto: String,
 }
 
+impl Request {
+    /// 编译自检用的请求：只把脚本、输出目录和编译器定死，其余出厂默认。
+    ///
+    /// 关键点是它必须和真打包走同一个 `arguments()`——自检自己另写一套命令行的时候，
+    /// 它带上了 `--assume-yes-for-downloads` 而真打包没带，于是「自检通过、真打包 FATAL」。
+    pub(crate) fn selfcheck(python: &Path, script: &Path, out_dir: &Path, compiler: String) -> Self {
+        Self {
+            python: python.display().to_string(),
+            script: script.display().to_string(),
+            out_dir: out_dir.display().to_string(),
+            name: "selfcheck".to_string(),
+            icon: String::new(),
+            // 单文件：和用户最常见的用法一致，也顺带验证 onefile 那条链路
+            onefile: true,
+            console: true,
+            show_progress: false,
+            // 允许自动补 dependency walker，否则新机器第一次自检必然失败
+            download: true,
+            smoke: false,
+            degrade: true,
+            ascii_retry: false,
+            compiler,
+            extra: String::new(),
+            plugins: Vec::new(),
+            include_packages: Vec::new(),
+            include_modules: Vec::new(),
+            include_data_dirs: Vec::new(),
+            include_data_files: Vec::new(),
+            uac_admin: false,
+            uac_uiaccess: false,
+            company_name: String::new(),
+            product_name: String::new(),
+            file_version: String::new(),
+            product_version: String::new(),
+            copyright: String::new(),
+            jobs: 0,
+            no_compression: false,
+            lto: String::new(),
+        }
+    }
+}
+
 /// 打包结果的细分类别。CLI 层据此选退出码；界面只看 `ok`，不读这个字段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -290,7 +335,7 @@ fn notice_for(line: &str) -> Option<&'static str> {
 }
 
 /// 实际传给 Nuitka 的参数（不含 python 自身）。
-fn arguments(request: &Request) -> Vec<String> {
+pub(crate) fn arguments(request: &Request) -> Vec<String> {
     arguments_for(request, available_memory_mb())
 }
 
@@ -557,6 +602,89 @@ fn is_compression_oom(detail: &str) -> bool {
             || lower.contains("not enough memory")
             || lower.contains("out of memory")
             || lower.contains("内存不足"))
+}
+
+/// Nuitka 在 Windows 上给 cl.exe 套了一层 clcache 编译缓存。
+///
+/// 它先把 object 算到 `Cache\clcache\objects\<hash>\object`，再把这个路径交给 scons 去取。
+/// 新版 MSVC（14.50 / VS18 BuildTools）上这层只算哈希、不写文件，于是 scons 拿到一句
+/// `No such file or directory` 就直接 FATAL——快得像编译器根本没被叫起来过。
+/// 关掉这层缓存（`--disable-cache=ccache`）cl.exe 就正常出 .obj。
+fn is_clcache_miss(line: &str) -> bool {
+    line.contains("clcache") && line.contains("No such file or directory")
+}
+
+/// clcache 的对象目录里现在有多少个文件；目录不存在返回 None（Nuitka 还没建过缓存）。
+pub(crate) fn cache_objects() -> Option<usize> {
+    let local = std::env::var_os("LOCALAPPDATA")?;
+    let objects = PathBuf::from(local)
+        .join("Nuitka")
+        .join("Nuitka")
+        .join("Cache")
+        .join("clcache")
+        .join("objects");
+    if !objects.is_dir() {
+        return None;
+    }
+    // 层级是 objects/<3位>/<32位>/object，两层层级足够数完
+    Some(count_files(&objects, 2))
+}
+
+/// 缓存状态的粗分类，给「自检结论还作不作数」的指纹用。
+pub(crate) fn cache_tag() -> &'static str {
+    match cache_objects() {
+        None => "absent",
+        Some(0) => "empty",
+        Some(_) => "present",
+    }
+}
+
+/// 同上，给日志和界面用的中文说法。
+pub(crate) fn cache_tag_text() -> &'static str {
+    match cache_tag() {
+        "absent" => "未建",
+        "empty" => "空的",
+        _ => "正常",
+    }
+}
+
+/// clcache 的对象目录存在、里面却一个文件都没有：说明它从来没写成功过。
+///
+/// 既然一次都没命中过，关掉它不会损失任何加速，还能省掉「先白跑一遍再 FATAL」的那一轮。
+/// 目录不存在时不动手：那是 Nuitka 还没建缓存，正常。
+fn clcache_never_wrote() -> bool {
+    cache_objects() == Some(0)
+}
+
+/// MSVC 后端 + 缓存从没写成功过时，往参数里补 `--disable-cache=ccache`。
+///
+/// 打包和编译自检都走这里，免得再次出现「一条链路关缓存、另一条没关」的分叉。
+/// 返回 Some(原因) 表示这次加了参数。
+pub(crate) fn skip_broken_cache(args: &mut Vec<String>) -> Option<&'static str> {
+    let msvc = args.iter().any(|arg| arg.starts_with("--msvc"));
+    if !msvc || args.iter().any(|arg| arg.starts_with("--disable-cache")) || !clcache_never_wrote() {
+        return None;
+    }
+    args.push("--disable-cache=ccache".to_string());
+    Some("Nuitka 的编译缓存（clcache）写不进对象文件，这台机器上开着它只会白跑一遍再报 FATAL")
+}
+
+fn count_files(dir: &Path, depth: u8) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut total = 0;
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_file() {
+            total += 1;
+        } else if kind.is_dir() && depth > 0 {
+            total += count_files(&entry.path(), depth - 1);
+        }
+    }
+    total
 }
 
 /// 产物试运行的观察窗口。单文件产物要先自解压，几秒钟都算正常。
@@ -1200,6 +1328,12 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
 
     let mut args = arguments(request);
     let mut notices: Vec<String> = Vec::new();
+    // MSVC 后端才会走 clcache。它一次都没写成功过的话，第一遍必然在半路 FATAL，
+    // 索性开工前就关掉，别让用户白等一整轮 Python 层编译。
+    if let Some(reason) = skip_broken_cache(&mut args) {
+        on_line(&format!("[缓存] 这次直接不用编译缓存：{reason}"));
+        log::info(&format!("预先加 --disable-cache=ccache：{reason}"));
+    }
     // 在入口脚本所在目录里跑 Nuitka：用户写 `UI=UI`、`--include-data-dir=UI=UI`
     // 都按工程目录解析，和在 cmd 里 cd 过去敲命令一个效果，不用写绝对路径。
     let work_dir = request_dir(request);
@@ -1232,6 +1366,37 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
 
     if let Some(outcome) = stopped(&result, started, &notices, "", timeout) {
         return Ok(outcome);
+    }
+
+    // clcache 报对象文件缺失：问题在缓存层，不在编译器。换 gcc 是白跑，
+    // 关掉缓存用同一个 MSVC 重编一次就能过。
+    if !result.ok
+        && result.clcache_miss
+        && !args.iter().any(|arg| arg.starts_with("--disable-cache"))
+    {
+        on_line("[重试] Nuitka 的编译缓存（clcache）取不到对象文件，关掉缓存重新编译");
+        log::info("clcache 报对象文件缺失，加 --disable-cache=ccache 重试");
+        args.push("--disable-cache=ccache".to_string());
+        let notice = "这次关掉了 Nuitka 的编译缓存（clcache）：它算得出哈希却写不进对象文件，\
+不关就必然在 C 编译阶段报 FATAL。产物不受影响，只是这次没法复用上次编过的 .obj。"
+            .to_string();
+        on_line(&format!("[缓存] {notice}"));
+        if !notices.contains(&notice) {
+            notices.push(notice);
+        }
+        result = execute(
+            &python,
+            &args,
+            tool.as_ref(),
+            &mut notices,
+            &mut on_line,
+            None,
+            work_dir.as_deref(),
+            deadline,
+        )?;
+        if let Some(outcome) = stopped(&result, started, &notices, "", timeout) {
+            return Ok(outcome);
+        }
     }
 
     // MSVC 认不出来时（新版本 VS 很常见），退到 Nuitka 自带的 winlibs 再试一次。
@@ -1737,6 +1902,7 @@ fn execute(
             failure: String::new(),
             cancelled: false,
             timed_out: true,
+            clcache_miss: false,
         });
     }
 
@@ -1783,11 +1949,17 @@ fn execute(
     // 兜底用：万一整段输出里没有一行像样的错误，至少把最后一句有用的话带进弹窗，
     // 总比只给用户一个「退出码 1」强
     let mut last_line: Option<String> = None;
+    let mut clcache_miss = false;
+    // 这句 scons 警告每次都会刷，只翻一次，别把日志刷满
+    let mut msvc_warned = false;
     for line in receiver {
         if let Some(notice) = notice_for(&line)
             && !notices.iter().any(|item| item == notice)
         {
             notices.push(notice.to_string());
+        }
+        if is_clcache_miss(&line) {
+            clcache_miss = true;
         }
         if is_problem_line(&line) {
             last_problem = Some(line.clone());
@@ -1797,6 +1969,15 @@ fn execute(
             last_line = Some(trimmed.to_string());
         }
         on_line(&line);
+        // scons 的版本表只认到 14.4x，看到 14.50 就说"找不到 MSVC"，可实际编译用的
+        // 还是系统里的 cl.exe（vcvars 已经注入了）。这句放着不管会让人以为环境坏了。
+        if !msvc_warned && line.contains("No versions of the MSVC compiler were found") {
+            msvc_warned = true;
+            on_line(
+                "[提示] 上面这句可以忽略：Nuitka 的 scons 版本表不认识这套 MSVC 的版本号，\
+但它仍然调用系统里的 cl.exe，编译照常进行",
+            );
+        }
     }
     for reader in readers {
         let _ = reader.join();
@@ -1819,6 +2000,7 @@ fn execute(
             failure: String::new(),
             cancelled,
             timed_out,
+            clcache_miss,
         })
     } else {
         let code = status
@@ -1834,6 +2016,7 @@ fn execute(
             failure: detail,
             cancelled,
             timed_out,
+            clcache_miss,
         })
     }
 }
@@ -1950,6 +2133,7 @@ mod tests {
             failure: String::new(),
             cancelled: true,
             timed_out: false,
+            clcache_miss: false,
         };
         let outcome =
             stopped(&cancelled, started, &[], "", Some(Duration::from_secs(30))).expect("取消");
@@ -1961,6 +2145,7 @@ mod tests {
             failure: String::new(),
             cancelled: false,
             timed_out: true,
+            clcache_miss: false,
         };
         let outcome =
             stopped(&timed_out, started, &[], "", Some(Duration::from_secs(30))).expect("超时");
@@ -1972,6 +2157,7 @@ mod tests {
             failure: String::new(),
             cancelled: false,
             timed_out: false,
+            clcache_miss: false,
         };
         assert!(stopped(&fine, started, &[], "", None).is_none());
     }
@@ -2071,6 +2257,39 @@ mod tests {
         assert!(is_compression_oom("ZstdError: out of memory"));
         assert!(!is_compression_oom("Nuitka 退出码 1：FATAL: Error, syntax error in module 'main'"));
         assert!(!is_compression_oom("Nuitka 退出码 1：zstd 版本过旧"));
+    }
+
+    /// 回归：clcache 取不到对象文件必须认得出来，别的「文件找不到」不许误判。
+    #[test]
+    fn clcache_object_miss_is_recognised() {
+        assert!(is_clcache_miss(
+            r"scons: *** [__loader.obj] C:\Users\x\AppData\Local\Nuitka\Nuitka\Cache\clcache\objects\609\6094b2bb2f7c3610b738bf5b882f0e3f\object: No such file or directory"
+        ));
+        // 缺头文件、缺脚本这类真·路径错误不能触发「关缓存重试」
+        assert!(!is_clcache_miss(
+            "scons: *** [main.obj] missing.h: No such file or directory"
+        ));
+        // 只说缓存、没说缺文件的，也别动
+        assert!(!is_clcache_miss("Nuitka-Scons: Backend C compiler: cl (cl 14.50)."));
+    }
+
+    /// 回归：编译自检必须用打包那套参数装配，缺了 `--assume-yes-for-downloads`
+    /// 就会重演「自检通过、真打包 FATAL」。
+    #[test]
+    fn selfcheck_request_uses_the_same_arguments_as_a_real_build() {
+        let request = Request::selfcheck(
+            Path::new(r"D:\Python3.12\python.exe"),
+            Path::new(r"C:\work\hello.py"),
+            Path::new(r"C:\work"),
+            "msvc:14.50".to_string(),
+        );
+        let args = arguments_for(&request, Some(8000));
+        assert!(args.contains(&"--onefile".to_string()));
+        assert!(args.contains(&"--assume-yes-for-downloads".to_string()));
+        assert!(args.contains(&"--msvc=14.50".to_string()));
+        assert!(args.contains(&"--output-filename=selfcheck".to_string()));
+        // 入口脚本必须留在最后一个参数位，否则 Nuitka 会把后面的开关当脚本
+        assert_eq!(args.last().map(String::as_str), Some(r"C:\work\hello.py"));
     }
 
     /// 内存紧张时应该一开始就不压缩，内存宽裕时才按核数压线程。

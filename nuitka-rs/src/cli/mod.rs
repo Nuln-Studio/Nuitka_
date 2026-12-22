@@ -800,6 +800,10 @@ fn scan_text(report: &Report) -> String {
     out.push_str(&report.nuitka);
     out.push_str("\n\n== 编译器 ==\n");
     out.push_str(&report.compilers);
+    out.push_str("\n\n== 依赖组件 ==\n");
+    out.push_str(&report.components);
+    out.push_str("\n\n== 编译缓存 ==\n");
+    out.push_str(&report.cache);
     out.push_str("\n\n== 推荐 ==\n");
     out.push_str(&report.recommendation);
     out.push_str("\n\n== 编译自检 ==\n");
