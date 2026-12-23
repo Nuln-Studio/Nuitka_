@@ -113,6 +113,32 @@ scope 常用值：`bootstrap`、`toolchain`、`scanmsvc`、`scangcc`、`scannuit
 | 界面改动   | 改之前 / 改之后的截图                                           |
 | 环境相关问题 | Python 版本与路径、Nuitka 版本、编译器（MSVC 工具集号或 winlibs 版本）、系统版本 |
 
+## AI 提交政策
+
+**本项目拒绝接受 Claude 相关的任何内容**
+
+以下直接退回：
+
+| 类别 | 退回的东西 |
+| --- | --- |
+| PR 本身 | Claude（Anthropic 的模型，含 Claude Code 及 Sonnet / Opus / Haiku 各版本）生成、代写、代提的改动，不管代码对不对 |
+| 署名痕迹 | commit 里的 `Co-Authored-By: Claude`、`Generated with Claude Code`，PR 描述自述由 Claude 完成，代码注释或文件头留下的生成标记 |
+| 工具链 | 任何带 `Anthropic` 字样的产物：依赖项、脚本、CI 配置、锁文件、环境变量、API 地址、`.claude/` 与 `CLAUDE.md` 这类目录和文件名 |
+| Issue 与评论 | 由 Claude 代写的正文、带 Claude 生成标记的贴文、直接粘贴上来的 Claude 对话输出 |
+| 文档与截图 | 带 Claude 字样的文档改动；截图里裸露 Claude / Claude Code 界面的 |
+
+三条补充：
+
+1. **不是「删掉那几行再提」就行** 同一份改动、同一个提交者，换一份干净 diff 重新提交，仍然按本节关闭。
+2. **「让 AI 写完人再抄一遍」仍然不接受** 逐行解释不清自己交上来的代码为什么这么写，这份改动就还没到能进这个仓库的程度。
+3. **退回不附解释** 想讨论某段代码该怎么做，开 Issue，不要用 PR 试探。
+
+为什么定成这样，以及这条线在 GPL-3.0 下的法律边界，写在 [MITNC-1.0 立场声明](../NOTICE.md) 里。
+
+## 许可证
+
+提交 PR 即视为同意你的贡献以 **GPL-3.0** 发布（全文见仓库根目录 [LICENSE](../LICENSE)）。这是本仓库的主协议，没有变过，也不会因为上面那份立场声明而改变。
+
 ## 什么时候会被挡回来
 
 

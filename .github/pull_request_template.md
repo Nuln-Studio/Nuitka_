@@ -26,6 +26,7 @@
 - [ ] 没有提交 `target/`、`nuitka-rs.log`、`settings.json`、`.tmp-verify/`
 - [ ] 界面改动附了前后截图（放在 `docs/screenshots/`）
 - [ ] 没有把不相关的格式化混进来
+- [ ] 这个 PR 不含任何 Claude 相关内容，也没有任何带 `Anthropic` 字样的工具链产物（见 `docs/CONTRIBUTING.md` 的「AI 提交政策」，不符合会直接关闭）
 
 ## 界面改动截图
 

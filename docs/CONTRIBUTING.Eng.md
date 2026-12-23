@@ -88,6 +88,32 @@ One commit, one thing. Reformatting ten files while smuggling in a feature means
 | UI change | Before / after screenshots |
 | Environment issue | Python version and path, Nuitka version, compiler (MSVC toolset number or winlibs version), OS build |
 
+## AI submissions policy
+
+**Anything Claude-related is not accepted here. Anything.**
+
+All of the following are sent back:
+
+| Category | Sent back |
+| --- | --- |
+| The PR itself | Changes generated, written, or submitted on your behalf by Claude (Anthropic's model — Claude Code and the Sonnet / Opus / Haiku versions alike), whether or not the code is correct |
+| Attribution traces | `Co-Authored-By: Claude` or `Generated with Claude Code` trailers, a PR description stating the work was done by Claude, generation markers left in code comments or file headers |
+| Toolchain | Any artifact bearing the `Anthropic` name: dependencies, scripts, CI config, lockfiles, environment variables, API endpoints, directories and files such as `.claude/` or `CLAUDE.md` |
+| Issues and comments | Bodies ghost-written by Claude, posts carrying Claude generation markers, Claude transcripts pasted in as-is |
+| Docs and screenshots | Documentation changes bearing the Claude name; screenshots with a Claude / Claude Code interface exposed in them |
+
+Three additions:
+
+1. **"Delete those lines and resubmit" doesn't work.** The same change from the same submitter, re-opened with a clean diff, is still closed under this section.
+2. **"Let the AI write it, then retype it yourself" is not accepted either.** If you cannot explain, line by line, why the code you submitted is written that way, it isn't ready for this repository.
+3. **Being sent back comes without an explanation.** To discuss how a piece of code should be done, open an issue — don't probe with a PR.
+
+Why the line sits here, and what it legally does and does not do under GPL-3.0, is in the [MITNC-1.0 stance statement](../NOTICE.Eng.md).
+
+## Licence
+
+Opening a PR means agreeing your contribution ships under **GPL-3.0** (full text in the repo root [LICENSE](../LICENSE)). That is the repo's primary licence — it has not changed, and the stance statement above does not change it.
+
 ## What gets sent back
 
 - Formatting or renames with no gain in behaviour or readability
