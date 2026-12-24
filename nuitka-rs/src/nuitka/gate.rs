@@ -669,14 +669,12 @@ pub(crate) fn measure_startup_ms(target: &Path, console: bool) -> Option<u64> {
         .stderr(Stdio::null());
     let mut child = command.spawn().ok()?;
     let (sender, receiver) = mpsc::channel::<()>();
-    if console {
-        if let Some(mut stdout) = child.stdout.take() {
-            std::thread::spawn(move || {
-                let mut byte = [0u8; 1];
-                let _ = stdout.read(&mut byte);
-                let _ = sender.send(());
-            });
-        }
+    if console && let Some(mut stdout) = child.stdout.take() {
+        std::thread::spawn(move || {
+            let mut byte = [0u8; 1];
+            let _ = stdout.read(&mut byte);
+            let _ = sender.send(());
+        });
     }
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     let mut elapsed = None;

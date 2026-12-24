@@ -416,13 +416,13 @@ fn extract_license(files: &[FileNode], relative: &str) -> Option<String> {
                 license = Some(value.to_string());
             }
         }
-        if let Some(value) = line.strip_prefix("Classifier: License ::") {
-            if classifier.is_none() {
-                classifier = value
-                    .rsplit("::")
-                    .next()
-                    .map(|item| item.trim().to_string());
-            }
+        if let Some(value) = line.strip_prefix("Classifier: License ::")
+            && classifier.is_none()
+        {
+            classifier = value
+                .rsplit("::")
+                .next()
+                .map(|item| item.trim().to_string());
         }
     }
     // 走到这里说明确实命中了 dist-info/METADATA；即使上游没写许可证，也要在
@@ -591,9 +591,9 @@ pub(crate) fn build_plan(
                 (true, "ssl")
             } else if stem == "_sqlite3" || top_stem == "sqlite3" {
                 (true, "sqlite3")
-            } else if name.starts_with("libssl-") && name.ends_with(".dll") {
-                (true, "ssl")
-            } else if name.starts_with("libcrypto-") && name.ends_with(".dll") {
+            } else if (name.starts_with("libssl-") || name.starts_with("libcrypto-"))
+                && name.ends_with(".dll")
+            {
                 (true, "ssl")
             } else {
                 (false, "")
@@ -667,13 +667,12 @@ pub(crate) fn build_plan(
             let mut init_dirs: Vec<(usize, String)> = Vec::new();
             for file in &files {
                 let lower = file.relative.to_ascii_lowercase();
-                if let Some((dir, name)) = lower.rsplit_once('/') {
-                    if matches!(extension_lower(&lower).as_str(), "py" | "pyc" | "pyd")
-                        && stem_lower(name) == "__init__"
-                        && dir.contains('/')
-                    {
-                        init_dirs.push((dir.matches('/').count(), dir.to_string()));
-                    }
+                if let Some((dir, name)) = lower.rsplit_once('/')
+                    && matches!(extension_lower(&lower).as_str(), "py" | "pyc" | "pyd")
+                    && stem_lower(name) == "__init__"
+                    && dir.contains('/')
+                {
+                    init_dirs.push((dir.matches('/').count(), dir.to_string()));
                 }
             }
             init_dirs.sort();
@@ -692,8 +691,6 @@ pub(crate) fn build_plan(
                 if modules.is_empty() {
                     continue;
                 }
-                let dotted = dir.replace('/', ".");
-                let _ = dotted;
                 if modules.iter().any(|module| closure.contains(module)) {
                     continue;
                 }
@@ -718,31 +715,15 @@ pub(crate) fn build_plan(
                 if closure.contains(&module) {
                     continue;
                 }
-                let package_prefix = module.split('.').next().unwrap_or(&module).to_string();
-                if top_dirs
-                    .get(&package_prefix)
-                    .is_some_and(|set| set.iter().any(|name| closure.contains(name)))
-                {
-                    add_file(
-                        &mut entries,
-                        &files,
-                        &file.relative,
-                        "module_not_in_closure",
-                        "medium",
-                        Profile::Aggressive,
-                        false,
-                    );
-                } else {
-                    add_file(
-                        &mut entries,
-                        &files,
-                        &file.relative,
-                        "module_not_in_closure",
-                        "medium",
-                        Profile::Aggressive,
-                        false,
-                    );
-                }
+                add_file(
+                    &mut entries,
+                    &files,
+                    &file.relative,
+                    "module_not_in_closure",
+                    "medium",
+                    Profile::Aggressive,
+                    false,
+                );
             }
         } else {
             notes.push(format!(
@@ -1107,10 +1088,10 @@ pub(crate) fn pe_imports_from_bytes(data: &[u8]) -> Result<Vec<String>, String> 
                 .position(|byte| *byte == 0)
                 .map(|length| offset + length)
                 .unwrap_or(data.len());
-            if let Ok(name) = std::str::from_utf8(&data[offset..end]) {
-                if !name.is_empty() {
-                    names.insert(name.to_string());
-                }
+            if let Ok(name) = std::str::from_utf8(&data[offset..end])
+                && !name.is_empty()
+            {
+                names.insert(name.to_string());
             }
         }
         descriptor += 20;
@@ -1190,6 +1171,8 @@ fn manifest_of(root: &Path) -> Result<Vec<BackupFile>, String> {
     Ok(files)
 }
 
+// 这里只处理产物文件的只读属性，和 project.rs 的临时文件同理。
+#[allow(clippy::permissions_set_readonly_false)]
 fn make_writable(path: &Path) {
     let Ok(metadata) = fs::symlink_metadata(path) else {
         return;
@@ -1517,8 +1500,10 @@ mod tests {
         fs::write(product.join("encodings/utf_8.py"), b"u").unwrap();
         fs::write(product.join("encodings/cp936.py"), b"cn").unwrap();
         fs::write(product.join("encodings/koi8_r.py"), b"ru").unwrap();
-        let mut declared = TargetDeclared::default();
-        declared.non_ascii_paths = false;
+        let declared = TargetDeclared {
+            non_ascii_paths: false,
+            ..TargetDeclared::default()
+        };
         let plan = build_plan(
             &product,
             Profile::Bespoke,

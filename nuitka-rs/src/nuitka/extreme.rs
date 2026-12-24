@@ -316,7 +316,8 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
         padded.push(0);
     }
     padded.extend_from_slice(&bit_len.to_be_bytes());
-    for chunk in padded.chunks_exact(64) {
+    for offset in (0..padded.len()).step_by(64) {
+        let chunk = &padded[offset..offset + 64];
         let mut w = [0u32; 64];
         for (index, word) in w.iter_mut().take(16).enumerate() {
             *word = u32::from_be_bytes([
@@ -404,9 +405,11 @@ pub(crate) fn validate_request(
         "极端模式尚未签署风险确认协议：请先在设置页完成确认，或写入 enabled=true 的 forbidden.ack.json"
             .to_string()
     })?;
-    let mut form = Form::default();
-    form.goal = request.goal.clone();
-    form.out_dir = out_dir.display().to_string();
+    let form = Form {
+        goal: request.goal.clone(),
+        out_dir: out_dir.display().to_string(),
+        ..Form::default()
+    };
     let profile = ensure_enabled(&form, &ack)?;
     Ok((goal, profile))
 }
@@ -443,12 +446,12 @@ pub(crate) fn prepare_build(
             None
         }
     };
-    if let Some(closure) = &closure {
-        if let Err(error) = graph::write_closure(out_dir, closure) {
-            on_line(&format!(
-                "[极端] 写 closure.json 失败（不阻止构建）：{error}"
-            ));
-        }
+    if let Some(closure) = &closure
+        && let Err(error) = graph::write_closure(out_dir, closure)
+    {
+        on_line(&format!(
+            "[极端] 写 closure.json 失败（不阻止构建）：{error}"
+        ));
     }
 
     let speed = goal == Goal::Speed;
@@ -657,8 +660,10 @@ pub(crate) fn finish_build(
         Ok(value) => Some(value),
         Err(error) => {
             notes.push(format!("备份失败，未对产物做任何修改：{error}"));
-            let mut gate = GateReport::default();
-            gate.structure = format!("fail:backup({error})");
+            let gate = GateReport {
+                structure: format!("fail:backup({error})"),
+                ..GateReport::default()
+            };
             let report = ForbiddenReport {
                 schema: "nuitka-rs.forbidden.report".to_string(),
                 goal: context.goal.as_str().to_string(),
@@ -935,7 +940,8 @@ mod tests {
 
     #[test]
     fn agreement_text_matches_document_and_ui() {
-        let doc = include_str!("../../../docs/禁忌模式.md");
+        // Windows CI 的 checkout 可能把文档转成 CRLF，比较前统一换行。
+        let doc = include_str!("../../../docs/禁忌模式.md").replace("\r\n", "\n");
         let start = doc.find("```text\n").expect("文档附录 A") + "```text\n".len();
         let rest = &doc[start..];
         let end = rest.find("\n```").expect("附录 A 结束");
