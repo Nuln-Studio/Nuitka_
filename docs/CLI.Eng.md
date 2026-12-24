@@ -27,6 +27,8 @@ closed. The alternative is no flash (GUI subsystem), but PowerShell/cmd then do 
 
 `--out-file <file>` still writes a copy of any command's output to a file.
 
+> **Extreme mode is not on the command line.** Measure / prune / disable / delete / compress are driven only by the GUI's per-build goal prompt, and CLI build requests are always treated as regular builds — open the GUI when you want extreme mode.
+
 ## Presets
 
 On first run the program writes a set of built-in presets to **`presets\` next to the exe**

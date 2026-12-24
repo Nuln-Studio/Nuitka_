@@ -3,9 +3,7 @@
 **查看中文文档**：
 [中文](README.md)
 
-**Current release: 0.2.0 (beta)** · Internal source version: 0.4.5-11 (Beta) · Graph programming mode and Extreme mode are live
-
-> Two version tracks run side by side: releases ship under the `0.2.0` line (the installer and tag in Releases), while `Cargo.toml` carries the source version `0.4.5-11`, which is also what the About page shows. Different numbers are expected, not a typo.
+**Current version: 0.5.0-12 (Beta)** · Graph programming mode and Extreme mode are live
 
 <!-- Tech stack -->
 [![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555)](https://www.rust-lang.org/)
@@ -50,7 +48,7 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Real compile verification**: after setup, it actually compiles and runs a hello program. Only a successful run counts as "Excellent"; a version check alone is at best "Pending verification"
 - **One-click build**: single-file exe or standalone directory, with custom icon, console-window toggle, extra arguments, and data files/directories (qss / config / asset folders)
 - **Graph programming mode (Beta)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
-- **Extreme mode (Beta, shell only)**: read the risk agreement to the end, drag the slider all the way right, then click confirm before it can be enabled; once enabled, every build starts by asking what this run is for (smaller size / faster start / balanced). The pruning and compression core is not implemented yet, so enabling it does not make the product any smaller today — the shell sets the rules first, the core is scheduled for 0.5.x
+- **Extreme mode (Beta)**: scroll the risk agreement to the bottom, drag the slider all the way right, then click the red confirm button — only then can the switch be turned on; every build then asks what this run is for (smaller size / faster start / balanced) and applies measure / prune / disable / delete / compress to the product, with four gates per profile and a full rollback if any gate fails
 - **Two-way mode sync**: blocks carry back into the standard form; `extra` arguments in the form become blocks where possible; preset management and config import/export still live under Complete Settings
 - **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
 - **Post-build smoke run**: launches the product once; missing modules or an instant crash are reported with the reason instead of "build succeeded but double-click does nothing"
@@ -80,7 +78,7 @@ After passing the environment check, pick "Graph Programming Mode" from the mode
 
 See [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) for the full guide.
 
-## Extreme mode (Beta, shell only)
+## Extreme mode (Beta)
 
 There is one switch under Settings → Experimental. It is not the kind of option you tick and forget: you have to **scroll the risk agreement to the very bottom → drag the slider from far left to far right → click the red confirm button**. If any of the three is missing, the button stays grey.
 
@@ -96,6 +94,7 @@ The choice applies to that single build only — it is not remembered and not wr
 
 **What it actually does to the product** (full write-up in [docs/禁忌模式.md](docs/禁忌模式.md), Chinese):
 
+- **Measure**: product size aggregated by top-level package first, producing a table like `numpy 61.2MB / Qt6 48.7MB / rest 9.3MB`, so you decide what to touch before touching anything
 - **Prune**: cut modules by static import closure — whole package, sub-package, C extension, single `.py`, instead of working from a hand-written "these packages are probably unused" list
 - **Disable**: strip optional interpreter features at compile time (asserts, docstrings, `site` initialisation, runtime annotations)
 - **Delete**: after the build, remove build metadata (`.pyi`/`.h`/`.lib`/`.pdb`/`.dist-info`), tests and docs, untouched extensions and DLLs from the product
@@ -103,7 +102,7 @@ The choice applies to that single build only — it is not remembered and not wr
 
 Every profile has to clear four gates (structure / startup / capability / environment); if any gate fails the whole profile is **rolled back from a snapshot**, and the report states which item failed. Each deletion must be able to answer "why was this removed".
 
-> **Status**: what shipped in this version is the shell — the entry point, the risk agreement, and the per-build goal prompt. The pruning and compression core is not implemented, so signing the agreement and picking a goal today will not shrink the product by a single byte. The core is phased as described in [docs/禁忌模式.md](docs/禁忌模式.md), starting at 0.5.x.
+Extreme mode only touches the product under `--output-dir`; sources, project config and `python3xx.dll` are left alone. It is still Beta: a pruned product that misbehaves usually fails without a clear error, which costs more to diagnose than a regular build — run it end to end in a test environment before shipping.
 
 ## Command line (batch builds)
 
@@ -188,7 +187,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
 | [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | Extreme mode (Chinese): the four action classes, goals and profiles, the four gates and rollback, reporting and auditing |
-| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.4.0-2) |
+| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.0-12) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |
@@ -207,7 +206,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 - If your VS version is newer than Nuitka's known list, detection may fail; pin the version with the `NUITKA_RS_MSVC=14.50` environment variable
 - Block order in graph mode is editor state; switching to standard mode and back keeps the parameters but rebuilds their visual order from the form
 - In graph mode, preset management and config import/export still go through Complete Settings; the update-check button is a placeholder in both modes
-- Extreme mode is shell only right now: the entry point, the risk agreement and the per-build goal prompt are live, but the pruning and compression core is not implemented, so enabling it changes nothing about the product
+- Extreme mode is Beta: the four gates catch structural damage, but a pruned product that goes wrong usually fails without a clear error, and costs more to diagnose and reproduce than a regular build
 - Extreme mode's enablement lives in a local `forbidden.ack.json` (agreement version + confirmation time + body hash, never uploaded); when the agreement text changes the version is bumped and you are asked to confirm again
 - Turning extreme mode off does not roll back products that already exist — rebuild to get a regular product
 - No dark/light theme toggle yet — light only (maybe someday)
@@ -215,10 +214,6 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 ## Contributing
 
 PRs are welcome. Code isn't the only thing that counts: a reproducible issue, a stretch of log, a screenshot, a fix to one clumsy sentence in the docs — all of it is contribution. The project is GPL-3.0, so submitting means you're fine with shipping under the same licence.
-
-**Nothing Claude-related is accepted here.** Not PRs, not issues, not comments, not docs, not toolchains — and any artifact bearing the `Anthropic` name is sent back outright. Details in the "AI submissions policy" section of [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md).
-
-The licence is still GPL-3.0, but we also hang an [MITNC-1.0 stance statement](NOTICE.Eng.md): this project is not to be used to train Anthropic's models. That statement spells out its own legal limits — worth reading.
 
 Before you start, these are worth reading:
 
@@ -237,3 +232,11 @@ cargo build && cargo test --lib
 ```
 
 Docs-only changes are fine too. This repo is Chinese-first with `.Eng.md` siblings (`README.Eng.md`, `docs/CONTRIBUTING.Eng.md`) — change one, change the other.
+
+**Nothing Claude-related is accepted here.** Not PRs, not issues, not comments, not docs, not toolchains — and any artifact bearing the `Anthropic` name is sent back outright. Details in the "AI submissions policy" section of [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md).
+
+The licence is still GPL-3.0, but we also hang an [MITNC-1.0 stance statement](NOTICE.Eng.md): this project is not to be used to train Anthropic's models. That statement spells out its own legal limits — worth reading.
+
+## Version numbering
+
+Releases and source versions are two separate tracks: `Cargo.toml` and the About page show the source version (currently `0.5.0-12`), bumped with every build; the installer on the Releases page carries the public number, and the two are not meant to match digit for digit. Pick your download from the release notes, and check the About page for what is actually running.
