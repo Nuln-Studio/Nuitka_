@@ -114,6 +114,44 @@
   </div>
 </div>
 
+<!-- 极端模式启用后，每次打包前先问目标；选完立刻开打，不做全局默认值 -->
+<div class="modal-layer hidden" id="goalLayer">
+  <div class="modal goal-modal" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
+    <header class="goal-head">
+      <span class="goal-flare" aria-hidden="true">!</span>
+      <div class="goal-head-text">
+        <h3 id="goalTitle">这次打包往哪边压？</h3>
+        <p class="goal-sub">极端模式已启用 · 三档只能挑一个</p>
+      </div>
+    </header>
+    <div class="goal-grid" id="goalGrid" role="radiogroup" aria-label="本次打包目标">
+      <button class="goal-card" data-goal="size" type="button" role="radio" aria-checked="false">
+        <span class="goal-key">体积</span>
+        <strong>压到最小</strong>
+        <small>删标准库、删未用扩展与动态库，再上激进压缩。启动可能慢一些，换更小的包。</small>
+        <span class="goal-tag">粗估 -20% ~ -40%</span>
+      </button>
+      <button class="goal-card" data-goal="speed" type="button" role="radio" aria-checked="false">
+        <span class="goal-key">启动</span>
+        <strong>拉到最快</strong>
+        <small>少动产物结构，优先砍导入与初始化成本。体积基本不变，换启动时间。</small>
+        <span class="goal-tag">粗估 -100 ~ -300ms</span>
+      </button>
+      <button class="goal-card" data-goal="balanced" type="button" role="radio" aria-checked="false">
+        <span class="goal-key">均衡</span>
+        <strong>两边各让一步</strong>
+        <small>只做低风险裁剪，体积和启动各收一点。拿不准就选这条。</small>
+        <span class="goal-tag">推荐</span>
+      </button>
+    </div>
+    <p class="modal-note" id="goalNote">选中后立即开始打包，过程中不会再切换目标。</p>
+    <div class="modal-actions">
+      <button class="btn secondary" id="goalCancel" type="button">取消打包</button>
+      <button class="btn primary" id="goalStart" type="button" disabled>就用这个，开始打包</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-layer hidden" id="feedbackPreviewLayer">
   <div class="modal feedback-preview-modal" role="dialog" aria-modal="true" aria-labelledby="feedbackPreviewTitle">
     <h3 id="feedbackPreviewTitle">日志预览（已脱敏）</h3>

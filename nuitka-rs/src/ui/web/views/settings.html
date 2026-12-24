@@ -1,0 +1,375 @@
+<!-- 共享设置面板：标准模式与图形模式共用同一份 DOM。
+     刻意保留原来标准模式设置页里所有控件的 id（optProgress、pythonInput……），
+     这样 js/standard.js 里已经写好的读写逻辑不用重写一遍，两边改的是同一份状态。 -->
+<div class="modal-layer hidden" id="settingsLayer">
+  <div class="modal graph-center-modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <header class="graph-center-head">
+      <div>
+        <span class="graph-docs-kicker">WORKBENCH</span>
+        <h2 id="settingsTitle">设置</h2>
+      </div>
+      <button class="icon-btn" id="settingsClose" type="button" aria-label="关闭">×</button>
+    </header>
+
+    <nav class="graph-center-tabs" id="settingsTabs" aria-label="设置分类">
+      <button type="button" data-tab="general" class="on">常规</button>
+      <button type="button" data-tab="env">编译环境</button>
+      <button type="button" data-tab="behavior">打包开关</button>
+      <button type="button" data-tab="files">配置文件</button>
+      <button type="button" data-tab="lab">实验性</button>
+      <button type="button" data-tab="about">关于</button>
+    </nav>
+
+    <div class="graph-center-body">
+      <!-- 常规 -->
+      <section class="graph-center-pane" data-pane="general">
+        <div class="gset-block">
+          <h3>工作模式</h3>
+          <p>同一条编译链，两种搭法。当前参数在切换时会一起带过去。</p>
+          <div class="control-row">
+            <button class="btn secondary small" id="openGraphMode" type="button">
+              <svg class="ic"><use href="#ic-import"/></svg>进入图形编程模式
+            </button>
+            <button class="btn secondary small hidden" id="settingsToStandard" type="button">
+              <svg class="ic"><use href="#ic-back"/></svg>回到标准模式
+            </button>
+          </div>
+          <p class="gset-hint" id="settingsModeNow">当前：标准模式</p>
+        </div>
+
+        <div class="gset-block">
+          <h3>积木显示</h3>
+          <p>只影响图形模式里积木的标题写法；搜索始终同时匹配中文名和参数本名。</p>
+          <select class="select" id="blockLabelMode">
+            <option value="both">参数本名 + 中文名（默认）</option>
+            <option value="native">只显示参数本名</option>
+            <option value="chinese">只显示中文名</option>
+          </select>
+        </div>
+
+        <div class="gset-block">
+          <h3>附加参数</h3>
+          <p>不进积木、原样跟在命令末尾。带空格的路径用双引号包住。</p>
+          <textarea class="input data-text" id="settingsRawExtra" rows="3"
+            placeholder="例如 --follow-imports --lto=no" spellcheck="false"></textarea>
+          <div class="control-row settings-row">
+            <button class="btn secondary small" id="settingsRawSave" type="button">保存附加参数</button>
+            <span class="gset-hint" id="settingsRawState"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 编译环境 -->
+      <section class="graph-center-pane hidden" data-pane="env">
+        <div class="gset-block">
+          <h3>当前环境</h3>
+          <p class="gset-env-line" id="settingsEnvLine">正在读取…</p>
+          <div class="control-row">
+            <button class="btn secondary small" id="settingsEnvRescan" type="button">
+              <svg class="ic"><use href="#ic-refresh"/></svg>重新检测
+            </button>
+            <button class="btn secondary small" id="settingsEnvDetail" type="button">
+              <svg class="ic"><use href="#ic-doc"/></svg>详细报告
+            </button>
+            <button class="btn secondary small" id="settingsEnvDiag" type="button">导出诊断</button>
+          </div>
+          <pre class="gset-report hidden" id="settingsEnvReport"></pre>
+        </div>
+
+        <div class="gset-block">
+          <h3>工具链</h3>
+          <p>留空就自动挑。改完按回车生效。</p>
+          <div class="field">
+            <span class="label">Python 解释器</span>
+            <div class="control">
+              <div class="control-row">
+                <input class="input grow-input" id="pythonInput" placeholder="例如 C:\Python312\python.exe" spellcheck="false">
+                <button class="btn secondary small" id="scanPython" title="扫描本机所有 Python，并列出各自装了多少库"><svg class="ic"><use href="#ic-scan"/></svg>扫描</button>
+                <button class="btn secondary small" id="browsePython"><svg class="ic"><use href="#ic-folder"/></svg>浏览</button>
+              </div>
+              <p class="path" id="settingsPython"></p>
+              <div class="python-scan hidden" id="pythonScanResult"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label">C 编译器</span>
+            <div class="control">
+              <div class="control-row">
+                <input class="input grow-input" id="compilerInput" placeholder="留空自动选择：VS 安装根目录或 winlibs 目录" spellcheck="false">
+                <button class="btn secondary small" id="browseCompiler"><svg class="ic"><use href="#ic-folder"/></svg>浏览</button>
+              </div>
+              <p class="path" id="settingsCompiler"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 打包开关 -->
+      <section class="graph-center-pane hidden" data-pane="behavior">
+        <div class="gset-block">
+          <h3>打包行为</h3>
+          <p>这些不是 Nuitka 参数，不会被当成积木，但决定 Nuitka++ 怎么打包。</p>
+          <div class="switches">
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>显示编译进度</strong>
+                <small>打包时显示进度环与阶段文字，关掉只剩等待</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optProgress" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>缺组件时自动下载</strong>
+                <small>Nuitka 需要额外组件时不再逐项问你</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optDownload" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>完成后试运行产物</strong>
+                <small>抓「编译成功但一启动就缺库」；GUI 程序会闪一下窗口</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optSmoke" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>打包前提示检查 Python 环境</strong>
+                <small>每次开始打包先弹一次「建议换成本机 Python」的窗口</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optPythonHint" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>内存不足时自动降级</strong>
+                <small>内存紧张时自动省掉单文件压缩、压低并行数，崩了再兜底重跑</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optDegrade" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>中文路径自动换目录重试</strong>
+                <small>打包失败且脚本/输出/临时目录含中文时，在输出盘符下建纯英文工作区重试一次；默认关闭</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optAscii"><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>实时自动保存当前工程</strong>
+                <small>每次修改立即原子写入本机恢复槽，下次打开自动恢复</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optAutoSave" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>复制命令时选择语法</strong>
+                <small>在「复制命令」右侧显示语法菜单，可选 Nuitka 原生或 Nuitka++</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optCopySyntax" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>小N 趴在窗口上</strong>
+                <small>打包结束她会露头说句话，平时趴在框边打盹；关掉就彻底不出现</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optMascot" checked><i class="knob"></i></span>
+            </label>
+
+            <label class="switch-row">
+              <span class="switch-text">
+                <strong>启用预设</strong>
+                <small>项目配置页底部显示打包预设；预设是程序目录下 presets 文件夹里的 JSON</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="optPresets" checked><i class="knob"></i></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 配置文件 -->
+      <section class="graph-center-pane hidden" data-pane="files">
+        <div class="gset-block">
+          <h3>文件位置</h3>
+          <p class="path" id="settingsFiles"></p>
+          <p class="path" id="settingsFormPath"></p>
+        </div>
+
+        <div class="gset-block">
+          <h3>预设 JSON</h3>
+          <p>预设是程序目录 presets 下的 JSON，可以直接手改。</p>
+          <div class="control-row">
+            <button class="btn secondary small" id="settingsPresetOpen">修改预设</button>
+            <button class="btn secondary small" id="settingsPresetImport">导入预设</button>
+          </div>
+          <p class="path" id="settingsPresetsDir"></p>
+        </div>
+
+        <div class="gset-block">
+          <h3>导入导出</h3>
+          <p>导出的配置带绝对路径，可以在别的机器上导入。</p>
+          <div class="control-row">
+            <button class="btn secondary small" id="importConfig"><svg class="ic"><use href="#ic-import"/></svg>导入配置</button>
+            <button class="btn secondary small" id="exportConfig"><svg class="ic"><use href="#ic-export"/></svg>导出配置</button>
+          </div>
+          <p class="gset-hint" id="settingsStatus"></p>
+        </div>
+      </section>
+
+      <!-- 实验性：极端模式把「启动极速 / 体积极限」合成一个开关，方向留到每次打包时再选 -->
+      <section class="graph-center-pane hidden" data-pane="lab">
+        <div class="gset-block forbid-block">
+          <header class="forbid-block-head">
+            <h3>极端模式</h3>
+            <span class="danger-tag">高危</span>
+          </header>
+          <p>把体积和启动一起推向极限：构建后对产物做激进裁剪（删标准库模块、删未用扩展与动态库），再按本次目标决定往哪边加压。启动极速和体积极限不再拆成两个开关——这里开一次，每次打包时选方向。</p>
+          <div class="forbid-tape" aria-hidden="true"></div>
+          <p class="forbid-warn">开启后编译产物的生成方式会被改写，失败时通常没有明确报错，往往要重新构建才能拿到正常产物。</p>
+          <label class="switch-row forbid-row">
+            <span class="switch-text">
+              <strong>启用极端模式</strong>
+              <small id="forbidStatus">未启用 · 需要读完风险协议并拉动滑块确认</small>
+            </span>
+            <span class="switch"><input type="checkbox" id="forbidSwitch"><i class="knob"></i></span>
+          </label>
+          <div class="control-row settings-row">
+            <button class="btn secondary small" id="forbidRead" type="button"><svg class="ic"><use href="#ic-eye"/></svg>阅读风险协议</button>
+          </div>
+          <p class="gset-hint">开启后每次点「开始打包」都会先问这次往哪边压：体积 / 启动 / 均衡。关闭开关不会回滚已经生成的产物。</p>
+        </div>
+      </section>
+
+      <!-- 关于 -->
+      <section class="graph-center-pane hidden" data-pane="about">
+        <div class="graph-about">
+          <div class="about-brand">
+            <img src="app-icon.png" alt="" width="52" height="52" draggable="false">
+            <div class="about-id">
+              <h3>Nuitka++</h3>
+              <span class="about-version" id="aboutVersion">0.4.5-11-beta</span>
+              <p class="about-tag">基于 Rust 的 Nuitka 图形化打包工具</p>
+            </div>
+            <span class="grow"></span>
+            <div class="about-update">
+              <button class="btn secondary small" id="checkUpdate" type="button" disabled title="更新检查暂不可用">检查更新</button>
+              <span class="about-hint">暂不可用</span>
+            </div>
+          </div>
+
+          <div class="about-block">
+            <header class="about-head">
+              <span class="about-key">团队</span>
+              <span class="group-rule"></span>
+              <button class="link" id="openSite" type="button"><svg class="ic"><use href="#ic-export"/></svg>官网</button>
+            </header>
+            <p class="about-name">零阑工坊 Nuln Studio</p>
+            <p class="about-desc">开源独立开发工坊，专注 Python 开源工具与游戏启动器；所有项目以 GPL-3.0 开源，在 Gitee 与 GitHub 同步维护。</p>
+          </div>
+
+          <div class="about-block">
+            <header class="about-head">
+              <span class="about-key">贡献者</span>
+              <span class="group-rule"></span>
+            </header>
+            <div class="contributors">
+              <figure class="contributor">
+                <img src="contrib/bohh.png" alt="Bohh" width="56" height="56" draggable="false">
+                <strong>Bohh</strong>
+              </figure>
+              <figure class="contributor">
+                <img src="contrib/cu.png" alt="Cu" width="56" height="56" draggable="false">
+                <strong>Cu</strong>
+              </figure>
+            </div>
+          </div>
+
+          <div class="about-block">
+            <header class="about-head">
+              <span class="about-key">协议</span>
+              <span class="group-rule"></span>
+            </header>
+            <p class="about-name">GNU General Public License v3.0</p>
+            <p class="about-desc">源码在 Nuln-Studio 组织下：github.com/Nuln-Studio · gitee.com/nuln-studio</p>
+          </div>
+
+          <div class="graph-about-foot">
+            <span class="about-hint" id="aboutStatus">零阑工坊 · 用 Rust 和 Nuitka 拼起来的工具</span>
+            <button class="link" id="openFeedback" type="button"><svg class="ic"><use href="#ic-send"/></svg>人民的意见</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="settings-foot">
+      <span class="status" id="settingsFootState"></span>
+      <span class="grow"></span>
+      <button class="btn secondary" id="settingsBack"><svg class="ic"><use href="#ic-back"/></svg><span>返回</span></button>
+    </footer>
+  </div>
+</div>
+
+<!-- 极端模式风险协议：读到底 → 把滑块拖到头 → 点按钮确认，三步都过了才真正启用 -->
+<div class="modal-layer hidden" id="forbiddenLayer">
+  <div class="modal forbid-modal" role="dialog" aria-modal="true" aria-labelledby="forbiddenTitle">
+    <div class="forbid-stripe" aria-hidden="true"></div>
+    <header class="forbid-head">
+      <span class="forbid-siren" aria-hidden="true">!</span>
+      <div class="forbid-head-text">
+        <h3 id="forbiddenTitle">启用极端模式</h3>
+        <p class="forbid-sub">危险操作 · 会改写编译产物</p>
+      </div>
+    </header>
+    <p class="forbid-lead">继续之前请把下面十条读完。读完后把滑块拖到最右，再点确认按钮。</p>
+
+    <div class="forbid-doc" id="forbiddenDoc" tabindex="0">
+      <p class="forbid-doc-title">Nuitka++ 极端模式风险确认协议 v1</p>
+      <p>一、极端模式为实验性功能，用于把编译产物的体积与启动速度推向极限，其行为超出常规打包范围。</p>
+      <p>二、启用后，Nuitka++ 可能在构建流程中对您的编译产物执行下列一项或多项操作：删除产物内的标准库模块与编码表、删除未被使用的 Python 扩展与动态链接库、关闭解释器的部分内置能力（断言、文档字符串、站点初始化）、对产物执行激进压缩、以及在压缩前后改变产物的目录结构。</p>
+      <p>三、Nuitka++ 及其开发者不保证经极端模式处理后的产物安全、完整、可用、无杀毒软件误报，亦不保证其在其他设备、其他系统版本、其他区域设置下具有与构建机相同的行为。</p>
+      <p>四、除因 Nuitka++ 软件本身缺陷直接导致产物无法启动或产物文件损坏之外，Nuitka++ 及其开发者不对因使用极端模式产生的任何直接或间接损失承担责任，包括但不限于：程序在用户现场的运行失败、数据丢失、业务中断、合规审查不通过、以及因产物被安全软件拦截造成的交付延误。</p>
+      <p>五、您应在启用前自行备份项目源码与可用的历史构建产物，并在与生产环境一致的测试环境中完整验证新产物；未经验证的产物不应直接交付。</p>
+      <p>六、您理解极端模式会删除产物内的部分文件，该行为可能使产物不再满足第三方组件（含但不限于以动态链接方式使用的开源库）的许可证要求，相关合规责任由产物的分发者承担。</p>
+      <p>七、您理解裁剪后的产物一旦出现异常，其现象通常缺少明确报错，问题定位与复现成本显著高于常规产物，Nuitka++ 的诊断快照与日志可能不足以还原真实原因。</p>
+      <p>八、您理解每次打包都要单独选择本次目标（体积、启动或均衡），该选择只对这一次打包生效，不会自动沿用到下一次。</p>
+      <p>九、您理解关闭极端模式不会回滚任何已生成的产物，需重新构建才能得到常规产物。</p>
+      <p>十、您同意 Nuitka++ 在本地记录本次同意的协议版本、确认时间与协议内容摘要，用于版本变更后的重新确认；该记录不上传、不联网。</p>
+      <p class="forbid-doc-end" id="forbiddenDocEnd">— 协议结束 —</p>
+    </div>
+
+    <div class="forbid-slide" id="forbidSlideBox" data-state="locked">
+      <input type="range" id="forbidSlider" min="0" max="100" step="1" value="0" disabled
+        aria-label="向右拖动滑块表示已阅读并知悉风险">
+      <div class="forbid-slide-track" aria-hidden="true">
+        <span class="forbid-slide-fill" id="forbidSlideFill"></span>
+        <span class="forbid-slide-text" id="forbidSlideLabel">先把协议读到底</span>
+        <span class="forbid-slide-knob">
+          <span class="forbid-knob-arrow" aria-hidden="true">›</span>
+          <span class="forbid-knob-ball" aria-hidden="true"></span>
+          <svg class="forbid-knob-face" viewBox="0 0 32 32" aria-hidden="true">
+            <path class="kf-horn" d="M10.6 11.6C7.8 10.2 5.4 6.9 4.6 2.2c2.6 1.6 5 4.4 7.6 8.4z"/>
+            <path class="kf-horn" d="M21.4 11.6c2.8-1.4 5.2-4.7 6-9.4-2.6 1.6-5 4.4-7.6 8.4z"/>
+            <circle class="kf-head" cx="16" cy="19.2" r="11.4"/>
+            <path class="kf-eye" d="M8.9 14.2 14.7 16.9l-5.4 1.5z"/>
+            <path class="kf-eye" d="M23.1 14.2 17.3 16.9l5.4 1.5z"/>
+            <path class="kf-teeth" d="M10.4 22.2q1.5 2.9 2.9 0 1.4 2.9 2.8 0 1.4 2.9 2.8 0 1.5 2.9 2.9 0z"/>
+          </svg>
+        </span>
+      </div>
+    </div>
+
+    <p class="modal-note" id="forbiddenGate">请先滚动阅读到协议底部，把滑块拖到最右。</p>
+
+    <div class="modal-actions">
+      <button class="btn secondary" id="forbiddenCancel" type="button">算了，我再想想</button>
+      <button class="btn danger" id="forbiddenAccept" type="button" disabled>我已知晓后果，启用极端模式</button>
+    </div>
+  </div>
+</div>

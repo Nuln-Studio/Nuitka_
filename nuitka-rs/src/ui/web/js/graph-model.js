@@ -437,6 +437,8 @@ export function buildRequest(form, env) {
     jobs: Number(form.jobs) > 0 ? Number(form.jobs) : 0,
     no_compression: form.no_compression === true,
     lto: form.lto === 'yes' || form.lto === 'no' ? form.lto : '',
+    // 极端模式本次的目标：size / speed / balanced；没开就是空串。
+    goal: form.goal || '',
   };
 }
 

@@ -7,6 +7,7 @@ import {
   claimProjectNotice, getProjectPath, initProjectStore, onProjectStatus, saveStandardProject,
   setAutoSaveEnabled,
 } from './project-store.js';
+import { askBuildGoal, goalLabel } from './buildgoal.js';
 
 (function () {
   const bridge = window.__TAURI__ && window.__TAURI__.core;
@@ -53,6 +54,8 @@ import {
     productVersion: '',
     copyright: '',
     jobs: 0,
+    // 极端模式本次的目标（size/speed/balanced）；只在一次打包内有效
+    goal: '',
     noCompression: false,
     lto: '',
     pythonChoice: '3.12',
@@ -78,7 +81,6 @@ import {
   let mode = 'enter';
   let reportLoaded = false;
   let building = false;
-  let settingsFrom = 'config';
   let preflight = false;
   let previewTimer = null;
   let copyFeedbackTimer = null;
@@ -726,11 +728,10 @@ import {
 
   /* ---------------- 页面切换 ---------------- */
 
+  // 设置和关于并进了共享面板（views/settings.html），这里只剩工程配置与打包进度两页
   function showPage(name) {
     $('pageConfig').classList.toggle('hidden', name !== 'config');
     $('pageBuild').classList.toggle('hidden', name !== 'build');
-    $('pageSettings').classList.toggle('hidden', name !== 'settings');
-    $('pageAbout').classList.toggle('hidden', name !== 'about');
   }
 
   let gaugeTarget = 0;
@@ -954,7 +955,9 @@ import {
       copyright: state.copyright,
       jobs: state.jobs,
       no_compression: state.noCompression,
-      lto: state.lto
+      lto: state.lto,
+      // 极端模式本次目标：每次打包临时选择，后端据此决定动作集合
+      goal: state.goal || ''
     };
   }
 
@@ -1673,6 +1676,10 @@ import {
     }
     if (state.mode === 'onefile' && !(await ensureCompression())) return;
     if (!(await confirmPython())) return;
+    // 极端模式开着就先问这次往哪边压；没开直接放行
+    const goalPick = await askBuildGoal();
+    if (!goalPick.ok) return;
+    state.goal = goalPick.goal || '';
 
     building = true;
     buildStarted();
@@ -1681,7 +1688,8 @@ import {
     $('buildScript').title = state.script;
     $('buildOut').textContent = state.outDir;
     $('buildOut').title = state.outDir;
-    $('buildMode').textContent = state.mode === 'onefile' ? '单文件' : '单目录';
+    $('buildMode').textContent = (state.mode === 'onefile' ? '单文件' : '单目录')
+      + (state.goal ? ' · 目标：' + goalLabel(state.goal) : '');
     $('buildTargetPath').textContent = targetPath();
     $('buildTargetPath').title = targetPath();
     showPage('build');
@@ -1710,7 +1718,10 @@ import {
         $('openOut').classList.remove('hidden');
         $('buildAgain').classList.remove('hidden');
         const notices = result.notices || [];
-        if (result.escaped_to) {
+        if (result.forbidden_summary) {
+          const extra = notices.length ? '\n\n' + notices.join('\n') : '';
+          showModal('极端模式处理完成', result.forbidden_summary + extra, 'warn');
+        } else if (result.escaped_to) {
           showModal(
             '已换到纯英文目录重新打包',
             notices.length
@@ -2007,17 +2018,16 @@ import {
     button.disabled = false;
   });
 
-  /* ---------------- 设置页 ---------------- */
+  /* ---------------- 设置 ---------------- */
 
-  /* 从别处（比如打包前的 Python 提示）跳过来时也走这一套：返回按钮该回哪个页面按当前位置定 */
-  function openSettingsPage() {
-    // 图形模式可能改过工具链/积木显示方式，进设置前从盘上补一次最新偏好。
+  /* 设置是共享面板：标准模式和图形模式打开的是同一份界面。
+     字段读写仍由这里已有的逻辑负责，面板只负责显示和转发。 */
+  function openSettingsPage(tab) {
+    if (window.NuitkaSettings) {
+      window.NuitkaSettings.open(tab || 'general', 'standard');
+      return;
+    }
     refreshPrefsFromDisk();
-    settingsFrom = $('pageBuild').classList.contains('hidden') ? 'config' : 'build';
-    $('settingsBack').querySelector('span').textContent =
-      settingsFrom === 'build' ? '返回打包进度' : '返回项目配置';
-    paintSettings();
-    showPage('settings');
   }
 
   $('openSettings').addEventListener('click', function () {
@@ -2025,7 +2035,7 @@ import {
   });
 
   $('settingsBack').addEventListener('click', function () {
-    showPage(settingsFrom);
+    if (window.NuitkaSettings) window.NuitkaSettings.close();
   });
 
   // 「关于」里的官网入口：地址写死在这，后端还会按白名单再核一次
@@ -2038,14 +2048,7 @@ import {
     }
   });
 
-  // 关于是独立一页：设置页底栏进，关于页底栏回设置
-  $('openAbout').addEventListener('click', function () {
-    showPage('about');
-  });
-
-  $('aboutBack').addEventListener('click', function () {
-    showPage('settings');
-  });
+  // 「关于」现在是共享设置面板里的一页，从面板的关于页进入、面板自己关闭，这里不再单独跳转
 
   // 人民的意见：页面和逻辑都在 js/feedback.js 里，标准模式和图形模式共用，
   // 这里只负责把当前项目的脚本与输出路径交给它。
@@ -2255,8 +2258,8 @@ import {
       } else {
         $('settingsStatus').textContent = '已导入配置。';
       }
-      // 从打包进度页点进来的，导完还回进度页，别把人扔回配置页
-      showPage(settingsFrom);
+      // 导入是在共享设置面板里点的，导完把面板收起来，别把人扔回别的页
+      if (window.NuitkaSettings) window.NuitkaSettings.close();
     } catch (error) {
       $('settingsStatus').textContent =
         '导入失败：' + (error && error.message ? error.message : error);
@@ -2394,7 +2397,6 @@ import {
     if ($('wizard')) $('wizard').classList.add('hidden');
     if ($('modeChooser')) $('modeChooser').classList.add('hidden');
     if ($('graphRoot')) $('graphRoot').classList.add('hidden');
-    if ($('graphCenterLayer')) $('graphCenterLayer').classList.add('hidden');
     if ($('graphDocsLayer')) $('graphDocsLayer').classList.add('hidden');
     main.classList.remove('hidden');
     showPage('config');
@@ -2456,6 +2458,31 @@ import {
     }
   }
 
+  // 图形模式打开共享设置面板前，先把这套状态准备好（不切界面，也不动当前页）
+  async function prepareForSettings(form) {
+    if (!bridge) return;
+    if (!standardBooted) {
+      standardBooted = true;
+      await loadConfig();
+      loadPresets();
+      await loadEnv();
+    }
+    if (form) {
+      applyForm(form);
+      update();
+    }
+    await refreshPrefsFromDisk();
+    paintSettings();
+  }
+
+  // 共享面板里的「附加参数」写回来
+  function setExtra(text) {
+    state.extra = text;
+    if ($('extraArgs')) $('extraArgs').value = text;
+    update();
+    projectChanged();
+  }
+
   window.__nuitkaStandard = {
     enterStandard: enterStandardMode,
     snapshot: snapshotForGraph,
@@ -2466,6 +2493,9 @@ import {
     },
     openSettingsPage: openSettingsPage,
     refreshPrefs: refreshPrefsFromDisk,
+    refreshEnv: loadEnv,
+    prepareForSettings: prepareForSettings,
+    setExtra: setExtra,
     getState: function () {
       return state;
     },

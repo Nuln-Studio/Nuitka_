@@ -21,6 +21,7 @@ import {
   setOptionSelected, validateModel, findConflictsForSelection, restoreModelGraph,
   captureGraphModel,
 } from './graph-model.js';
+import { askBuildGoal, goalLabel } from './buildgoal.js';
 
 const CATEGORY_CLASS = {
   '模式与输出': 'cat-output',
@@ -83,7 +84,8 @@ const state = {
   projectNotice: '',
   suppressPaletteClick: false,
   expandedCommand: false,
-  centerTab: 'general',
+  // 极端模式本次的目标；只对这一次打包有效，不写进项目文件
+  goal: '',
   graphModalResolver: null,
 };
 
@@ -209,7 +211,6 @@ async function loadEnvStatus() {
   }
   updateEnvUI();
   updateWorkbench();
-  updateCenterEnvironment();
 }
 
 function setCatalogLoading(loading) {
@@ -385,7 +386,6 @@ async function activateGraph(fromStandard) {
     showLayer($('wizard'), false);
     showLayer($('modeChooser'), false);
     showLayer($('main'), false);
-    closeCenter();
     closeDocs();
     $('graphRoot').classList.remove('hidden');
     if (!state.introShown) playIntro();
@@ -452,18 +452,7 @@ function updateEnvUI() {
   const text = bits.length ? bits.join(' · ') : '还没有检测到并准备好的编译环境';
   if ($('graphEnvText')) $('graphEnvText').textContent = text;
   if ($('graphEnvChip')) $('graphEnvChip').title = state.env.hint || text;
-  updateCenterEnvironment();
   updateCatalogMeta();
-}
-
-function updateCenterEnvironment() {
-  if (!$('gEnvSummary')) return;
-  const bits = ['Python  ' + (state.env.python || '未找到'), 'Nuitka  ' + (state.env.nuitka || '未找到'), '编译器  ' + (state.env.compiler || '未找到')];
-  if (state.env.hint) bits.push('提示  ' + state.env.hint);
-  $('gEnvSummary').textContent = bits.join('\n');
-  const active = document.activeElement;
-  if (active !== $('gPythonInput')) $('gPythonInput').value = state.prefs.pythonSetting || '';
-  if (active !== $('gCompilerInput')) $('gCompilerInput').value = state.prefs.compilerSetting || '';
 }
 
 /* ---------------- 渲染：积木库 ---------------- */
@@ -795,7 +784,6 @@ function renderAll() {
   renderCanvas();
   updateCommandPanel();
   updateWorkbench();
-  syncCenterControls();
 }
 
 function afterSelectionChange(removedIds) {
@@ -806,7 +794,6 @@ function afterSelectionChange(removedIds) {
   renderCanvas();
   updateCommandPanel();
   updateWorkbench();
-  syncCenterControls();
   queueFormSave();
   if (removedIds && removedIds.length) {
     const titles = removedIds.map((id) => state.catalog && state.catalog.byId.get(id))
@@ -1555,8 +1542,8 @@ function bindEvents() {
     if (intro) intro.classList.add('is-skipping');
   });
 
-  $('graphTopSettings').addEventListener('click', () => openCenter('general'));
-  $('graphEnvChip').addEventListener('click', () => openCenter('env'));
+  $('graphTopSettings').addEventListener('click', () => openSettings('general'));
+  $('graphEnvChip').addEventListener('click', () => openSettings('env'));
 
   const search = $('graphSearch');
   const runSearch = debounce(() => {
@@ -1649,7 +1636,6 @@ function bindEvents() {
     }
     state.model.selected.set(id, value);
     markDirty();
-    if (id === 'show-progress' || id === 'assume-yes-for-downloads') syncCenterControls();
   });
   $('graphClearCanvas').addEventListener('click', () => {
     if (!isEditable()) {
@@ -1678,14 +1664,13 @@ function bindEvents() {
   $('gPickOut').addEventListener('click', pickOutDir);
   $('gStartBuild').addEventListener('click', startBuild);
   $('gCancelBuild').addEventListener('click', cancelBuild);
-  $('gOpenSettings').addEventListener('click', () => openCenter('general'));
-  $('gOpenEnv').addEventListener('click', () => openCenter('env'));
-  $('gOpenFeedback').addEventListener('click', () => openGraphFeedback(false));
+  $('gOpenSettings').addEventListener('click', () => openSettings('general'));
+  $('gOpenEnv').addEventListener('click', () => openSettings('env'));
+  $('gOpenFeedback').addEventListener('click', () => openGraphFeedback());
   $('gExportDiag').addEventListener('click', exportDiagnostics);
   $('gSwitchStandard').addEventListener('click', switchToStandard);
 
   bindDocsEvents();
-  bindCenterEvents();
   bindBuildEvents();
   bindGraphModalEvents();
 }
@@ -1748,10 +1733,20 @@ function afterProjectChange() {
   queueFormSave();
 }
 
-/* ---------------- 设置 / 环境 / 反馈抽屉 ---------------- */
+/* ---------------- 设置 / 环境 / 反馈 ---------------- */
 
-function openGraphFeedback(returnToSettings) {
-  closeCenter();
+// 设置是共享面板：图形模式和标准模式看到的是同一个界面（views/settings.html）。
+// 这里只把当前积木参数递进去，关掉面板后 settings.js 会回调 applyFormSnapshot 送回来。
+function openSettings(tab) {
+  if (!window.NuitkaSettings) {
+    toast('设置面板没有加载起来，详细信息见 nuitka-rs.log');
+    return;
+  }
+  const form = state.catalog ? composeForm(state.model, state.catalog) : state.model.form;
+  window.NuitkaSettings.open(tab || 'general', 'graph', form);
+}
+
+function openGraphFeedback() {
   openFeedback({
     getContext: function () {
       return {
@@ -1759,73 +1754,8 @@ function openGraphFeedback(returnToSettings) {
         outDir: state.model.form.out_dir || '',
       };
     },
-    onBack: returnToSettings ? function () { openCenter('general'); } : null,
+    onBack: function () { openSettings('general'); },
   });
-}
-
-function setCenterTab(tab) {
-  state.centerTab = tab;
-  const titles = { general: '设置', env: '设置', behavior: '设置', about: '关于' };
-  const kickers = { general: 'WORKBENCH', env: 'WORKBENCH', behavior: 'WORKBENCH', about: 'ABOUT' };
-  if ($('graphCenterTitle')) $('graphCenterTitle').textContent = titles[tab] || '设置';
-  if ($('graphCenterKicker')) $('graphCenterKicker').textContent = kickers[tab] || 'WORKBENCH';
-  qsa('#graphCenterTabs button').forEach((button) => {
-    const active = button.dataset.tab === tab;
-    button.classList.toggle('on', active);
-    button.setAttribute('aria-selected', active ? 'true' : 'false');
-  });
-  qsa('.graph-center-pane').forEach((pane) => {
-    pane.classList.toggle('hidden', pane.dataset.pane !== tab);
-  });
-  if (tab === 'env') {
-    updateCenterEnvironment();
-  } else if (tab === 'behavior') {
-    syncCenterControls();
-  }
-}
-
-function openCenter(tab) {
-  setCenterTab(tab || 'general');
-  $('graphCenterLayer').classList.remove('hidden');
-  syncCenterControls();
-  $('graphCenterClose').focus();
-}
-
-function closeCenter() {
-  if ($('graphCenterLayer')) $('graphCenterLayer').classList.add('hidden');
-}
-
-function behaviorSwitch(controlId, formField) {
-  const input = $(controlId);
-  if (!input) return;
-  input.addEventListener('change', () => {
-    if (state.building) {
-      syncCenterControls();
-      return;
-    }
-    state.model.form[formField] = input.checked;
-    markDirty();
-  });
-}
-
-function syncCenterControls() {
-  if (!$('graphCenterTabs')) return;
-  qsa('input[name="gBlockLabelMode"]').forEach((input) => {
-    input.checked = input.value === (state.prefs.blockLabelMode || 'both');
-  });
-  if ($('gRawExtra') && document.activeElement !== $('gRawExtra')) {
-    $('gRawExtra').value = rawExtraText();
-  }
-  if ($('gOptProgress')) $('gOptProgress').checked = !!state.catalog && state.model.selected.has('show-progress');
-  if ($('gOptDownload')) $('gOptDownload').checked = !!state.catalog && state.model.selected.has('assume-yes-for-downloads');
-  if ($('gOptSmoke')) $('gOptSmoke').checked = state.model.form.smoke !== false;
-  if ($('gOptPythonHint')) $('gOptPythonHint').checked = state.model.form.python_hint !== false;
-  if ($('gOptDegrade')) $('gOptDegrade').checked = state.model.form.degrade !== false;
-  if ($('gOptAscii')) $('gOptAscii').checked = state.model.form.ascii_retry === true;
-  if ($('gOptAutoSave')) $('gOptAutoSave').checked = state.prefs.autoSave !== false;
-  if ($('gOptCopySyntax')) $('gOptCopySyntax').checked = state.prefs.copySyntaxPicker !== false;
-  if ($('gOptMascot')) $('gOptMascot').checked = isMascotOn();
-  if ($('gOptPresets')) $('gOptPresets').checked = state.prefs.presetsEnabled !== false;
 }
 
 async function persistPreferences() {
@@ -1848,179 +1778,6 @@ async function persistPreferences() {
   } catch (error) {
     toast('设置没有保存上：' + String(error && error.message ? error.message : error));
   }
-}
-
-async function applyToolchainSetting() {
-  if (state.building) {
-    syncCenterControls();
-    return;
-  }
-  state.prefs.pythonSetting = $('gPythonInput').value.trim();
-  state.prefs.compilerSetting = $('gCompilerInput').value.trim();
-  await persistPreferences();
-  state.catalog = null;
-  state.catalogPython = null;
-  await loadEnvStatus();
-  try {
-    await ensureCatalog(true);
-  } catch (error) {
-    // ensureCatalog 已经把错误放进目录区
-  }
-  renderAll();
-}
-
-function bindCenterEvents() {
-  $('graphCenterClose').addEventListener('click', closeCenter);
-  $('graphCenterLayer').addEventListener('click', (event) => {
-    if (event.target === $('graphCenterLayer')) closeCenter();
-  });
-  $('graphCenterTabs').addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-tab]');
-    if (!button) return;
-    // 「人民的意见」和标准模式共用整页，不在这里再放一份简版表单。
-    if (button.dataset.tab === 'feedback') {
-      openGraphFeedback(true);
-      return;
-    }
-    setCenterTab(button.dataset.tab);
-  });
-
-  qsa('input[name="gBlockLabelMode"]').forEach((input) => {
-    input.addEventListener('change', async () => {
-      if (!input.checked) return;
-      state.prefs.blockLabelMode = input.value;
-      renderPalette();
-      renderCanvas();
-      await persistPreferences();
-    });
-  });
-
-  $('gSaveRawExtra').addEventListener('click', () => {
-    if (!isEditable()) {
-      toast('打包进行中，参数已锁定。');
-      return;
-    }
-    if (!state.catalog) return;
-    applyExtraText(state.model, state.catalog, $('gRawExtra').value);
-    state.issues = validateModel(state.model, state.catalog);
-    state.revision += 1;
-    state.previewDirty = true;
-    renderAll();
-    queueFormSave();
-    toast('附加参数已保存。认得出的参数已经变成积木。');
-  });
-
-  $('gBrowsePython').addEventListener('click', async () => {
-    if (state.building) return;
-    try {
-      const picked = await bridge.invoke('pick_python', { title: '选择 Python 解释器' });
-      if (!picked) return;
-      $('gPythonInput').value = picked;
-      await applyToolchainSetting();
-    } catch (error) {
-      toast('选择 Python 失败：' + String(error && error.message ? error.message : error));
-    }
-  });
-  $('gBrowseCompiler').addEventListener('click', async () => {
-    if (state.building) return;
-    try {
-      const picked = await bridge.invoke('pick_dir', { title: '选择编译器目录' });
-      if (!picked) return;
-      $('gCompilerInput').value = picked;
-      await applyToolchainSetting();
-    } catch (error) {
-      toast('选择编译器失败：' + String(error && error.message ? error.message : error));
-    }
-  });
-  $('gPythonInput').addEventListener('change', applyToolchainSetting);
-  $('gCompilerInput').addEventListener('change', applyToolchainSetting);
-
-  $('gRescanEnv').addEventListener('click', async () => {
-    await loadEnvStatus();
-    state.catalog = null;
-    state.catalogPython = null;
-    try {
-      await ensureCatalog(true);
-    } catch (error) {
-      // 目录错误已经显示在左侧
-    }
-    renderAll();
-    toast('环境状态和 Nuitka 参数已经重新检测。');
-  });
-  $('gEnvDetail').addEventListener('click', async () => {
-    const box = $('gEnvReport');
-    box.classList.remove('hidden');
-    box.textContent = '正在扫描本机工具链…';
-    try {
-      const data = await bridge.invoke('scan');
-      box.textContent = [
-        'Python  ' + (data.python || '—'),
-        'Nuitka  ' + (data.nuitka || '—'),
-        '编译器  ' + (data.compilers || '—'),
-        '编译自检 ' + (data.selfcheck || '—'),
-        '推荐    ' + (data.recommendation || '—'),
-      ].join('\n\n');
-    } catch (error) {
-      box.textContent = '扫描失败：' + String(error && error.message ? error.message : error);
-    }
-  });
-  $('gEnvExportDiag').addEventListener('click', exportDiagnostics);
-
-  behaviorSwitch('gOptSmoke', 'smoke');
-  behaviorSwitch('gOptPythonHint', 'python_hint');
-  behaviorSwitch('gOptDegrade', 'degrade');
-  behaviorSwitch('gOptAscii', 'ascii_retry');
-  $('gOptProgress').addEventListener('change', () => {
-    if (state.building) {
-      syncCenterControls();
-      return;
-    }
-    const result = setOptionSelected(state.model, state.catalog, 'show-progress', $('gOptProgress').checked);
-    if (!result.ok) toast(result.reason);
-    afterSelectionChange(result.removed || []);
-  });
-  $('gOptDownload').addEventListener('change', () => {
-    if (state.building) {
-      syncCenterControls();
-      return;
-    }
-    const result = setOptionSelected(state.model, state.catalog, 'assume-yes-for-downloads', $('gOptDownload').checked);
-    if (!result.ok) toast(result.reason);
-    afterSelectionChange(result.removed || []);
-  });
-  $('gOptAutoSave').addEventListener('change', async () => {
-    state.prefs.autoSave = $('gOptAutoSave').checked;
-    setAutoSaveEnabled(state.prefs.autoSave);
-    await persistPreferences();
-    if (state.prefs.autoSave) queueFormSave();
-  });
-  $('gOptCopySyntax').addEventListener('change', async () => {
-    state.prefs.copySyntaxPicker = $('gOptCopySyntax').checked;
-    updateCommandPanel();
-    await persistPreferences();
-  });
-  $('gOpenFullSettings').addEventListener('click', () => switchToStandard('settings'));
-  if ($('gOptMascot')) {
-    $('gOptMascot').addEventListener('change', () => {
-      setMascotOn($('gOptMascot').checked);
-    });
-  }
-  $('gOptPresets').addEventListener('change', async () => {
-    state.prefs.presetsEnabled = $('gOptPresets').checked;
-    await persistPreferences();
-  });
-
-  $('graphCenterTabs').addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    closeCenter();
-  });
-  $('gOpenSite').addEventListener('click', async () => {
-    try {
-      await bridge.invoke('open_url', { url: 'https://www.nulnstudio.com/home' });
-    } catch (error) {
-      toast('打不开官网：' + String(error && error.message ? error.message : error));
-    }
-  });
 }
 
 /* ---------------- 打包 ---------------- */
@@ -2130,6 +1887,10 @@ async function startBuild() {
     const form = composeForm(state.model, state.catalog);
     if (!(await checkCompressionBeforeBuild(form))) return;
     if (!(await confirmPythonHint())) return;
+    // 极端模式开着就先问这次往哪边压；没开直接放行
+    const goalPick = await askBuildGoal();
+    if (!goalPick.ok) return;
+    state.goal = goalPick.goal || '';
 
     // 开始打包是明确动作：拿最新参数刷新一次命令，之后才启动。平时拖动、改值不会自动重算。
     const previewOk = await refreshCommand({ silent: true });
@@ -2140,7 +1901,7 @@ async function startBuild() {
 
     state.buildStartedAt = Date.now();
     state.buildPercent = 0;
-    state.buildStage = '正在收集环境信息…';
+    state.buildStage = (state.goal ? '目标：' + goalLabel(state.goal) + ' · ' : '') + '正在收集环境信息…';
     state.issues = validateModel(state.model, state.catalog);
     updateCommandPanel();
 
@@ -2150,7 +1911,10 @@ async function startBuild() {
     $('gCancelBuild').classList.remove('hidden');
     updateBuildProgress();
     state.buildTimer = setInterval(updateBuildProgress, 1000);
-    const request = buildRequest(composeForm(state.model, state.catalog), state.env);
+    const request = buildRequest({
+      ...composeForm(state.model, state.catalog),
+      goal: state.goal || '',
+    }, state.env);
 
     try {
       const result = await bridge.invoke('start_build', { request });
@@ -2162,9 +1926,17 @@ async function startBuild() {
         clearInterval(state.buildTimer);
         lockForBuild(false);
         updateBuildProgress();
+        const noticeText = notices.join('\n');
+        // 图形模式和标准模式一致：极端模式有单独的完成摘要，不和普通提示混在一句里。
+        if (result.forbidden_summary) {
+          await graphAlert(
+            '极端模式处理完成',
+            result.forbidden_summary + (noticeText ? '\n\n' + noticeText : '')
+          );
+        }
         const lines = ['用时 ' + result.seconds + ' 秒。'];
         if (result.escaped_to) lines.push('路径里有中文，这次在纯英文工作区编译，产物已经放回原输出目录。');
-        if (notices.length) lines.push(notices.join('\n'));
+        if (!result.forbidden_summary && noticeText) lines.push(noticeText);
         const choice = await graphAlert('打包完成', lines.join('\n'), [
           { label: '打开输出目录', value: 'open' },
           { label: '知道了', value: true, kind: 'primary' },
@@ -2249,18 +2021,17 @@ function queueFormSave() {
   saveGraphProject(composeForm(state.model, state.catalog), captureGraphModel(state.model));
 }
 
-async function switchToStandard(page) {
+async function switchToStandard() {
   if (state.building) {
     toast('打包进行中，参数已锁定；完成或取消后再切换。');
     return;
   }
   if (!bridge) return;
   const form = composeForm(state.model, state.catalog);
-  closeCenter();
   closeDocs();
   const api = window.__nuitkaStandard;
   if (api && typeof api.enterStandard === 'function') {
-    await api.enterStandard(form, page === 'settings' ? 'settings' : 'config');
+    await api.enterStandard(form, 'config');
   } else {
     await graphAlert('切不过去', '标准模式控制器没有加载成功。');
   }
@@ -2298,11 +2069,6 @@ document.addEventListener('keydown', (event) => {
     closeDocs();
     return;
   }
-  if ($('graphCenterLayer') && !$('graphCenterLayer').classList.contains('hidden')) {
-    event.preventDefault();
-    closeCenter();
-    return;
-  }
   if ($('graphModalLayer') && !$('graphModalLayer').classList.contains('hidden')) {
     event.preventDefault();
     finishGraphModal(null);
@@ -2311,8 +2077,37 @@ document.addEventListener('keydown', (event) => {
 
 bindEvents();
 onProjectStatus(renderProjectStatus);
+
+/* ---------------- 给共享设置面板用的接口 ---------------- */
+
+// 面板在标准模式那套控件上改完参数后，把结果搬回积木模型。
+function applyFormSnapshot(form) {
+  if (!form || !state.catalog) return;
+  applyFormToModel(state.model, form, state.catalog);
+  renderAll();
+  queueFormSave();
+}
+
+// 面板改的是 settings.json 里的偏好（积木显示方式、小N、预设开关……），重新读一遍。
+async function refreshPrefs() {
+  const config = await readConfigSafe();
+  if (config) state.prefs = prefsFromSettings(config.settings);
+  renderAll();
+}
+
+// 附加参数在共享面板里编辑，这里只负责落到积木模型上。
+function setExtra(text) {
+  if (!state.catalog) return;
+  applyExtraText(state.model, state.catalog, text || '');
+  markDirty();
+}
+
 window.NuitkaGraph = {
   enterFromChooser,
   enterFromStandard,
   enterFromStandardNow: enterFromStandard,
+  switchToStandard,
+  applyFormSnapshot,
+  refreshPrefs,
+  setExtra,
 };

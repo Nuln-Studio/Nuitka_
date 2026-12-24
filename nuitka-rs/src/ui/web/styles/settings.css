@@ -1,0 +1,564 @@
+/* 共享设置面板 + 极端模式（风险协议 / 打包目标）。
+   面板主体复用 graph.css 里 .graph-center-* 那套抽屉样式，这里只补差异。 */
+
+.settings-modal {
+  width: min(560px, calc(100% - 28px));
+  max-height: calc(100% - 20px);
+}
+
+.settings-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px 13px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-foot .status {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-row {
+  margin-top: 9px;
+  align-items: center;
+}
+
+.settings-row .gset-hint {
+  margin: 0 !important;
+}
+
+/* 设置面板里的工具链输入行窄一些，留出扫描/浏览按钮的位置 */
+.settings-modal .field {
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+
+.settings-modal .grow-input {
+  min-width: 0;
+}
+
+.settings-modal .python-scan {
+  max-height: 150px;
+}
+
+.forbid-row {
+  margin-top: 6px;
+}
+
+/* ---------------- 实验性页：极端模式那一块 ---------------- */
+
+.forbid-block-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.forbid-block-head h3 {
+  margin: 0;
+}
+
+.danger-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  color: var(--bad);
+  background: var(--bad-soft);
+  border: 1px solid var(--bad-line);
+}
+
+/* 斜纹警戒带：不靠颜色喊危险，靠纹理 */
+.forbid-tape {
+  height: 8px;
+  margin: 8px 0 7px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(45deg,
+    rgba(179, 74, 64, .30) 0 7px,
+    transparent 7px 14px);
+}
+
+.forbid-warn {
+  margin: 0 0 2px;
+  padding: 6px 9px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--bad);
+  background: var(--bad-soft);
+  border-left: 3px solid var(--bad);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+
+/* ---------------- 风险协议框 ---------------- */
+
+.forbid-modal {
+  width: min(520px, calc(100% - 26px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border-color: var(--bad-line);
+  box-shadow: 0 10px 34px rgba(179, 74, 64, .16);
+}
+
+/* 顶部滚动的警戒带，动作要慢，晃眼就是廉价 */
+.forbid-stripe {
+  flex: none;
+  height: 6px;
+  margin: -22px -22px 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: repeating-linear-gradient(45deg,
+    var(--bad) 0 9px,
+    rgba(179, 74, 64, .18) 9px 18px);
+  background-size: 200% 100%;
+  animation: forbidStripe 2.6s linear infinite;
+}
+
+@keyframes forbidStripe {
+  to { background-position: -25.4px 0; }
+}
+
+.forbid-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.forbid-siren {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--bad);
+  box-shadow: 0 0 0 0 rgba(179, 74, 64, .45);
+  animation: forbidSiren 1.9s ease-out infinite;
+}
+
+@keyframes forbidSiren {
+  0% { box-shadow: 0 0 0 0 rgba(179, 74, 64, .40); }
+  70% { box-shadow: 0 0 0 9px rgba(179, 74, 64, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(179, 74, 64, 0); }
+}
+
+.forbid-head-text h3 {
+  margin: 0;
+}
+
+.forbid-head-text h3::before {
+  background: var(--bad) !important;
+}
+
+.forbid-sub {
+  margin: 1px 0 0;
+  font-size: 10.5px;
+  letter-spacing: .04em;
+  color: var(--bad);
+}
+
+.forbid-modal .forbid-lead {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.forbid-doc {
+  flex: 1 1 auto;
+  min-height: 110px;
+  max-height: 190px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  outline: none;
+}
+
+.forbid-doc:focus-visible {
+  border-color: var(--bad-line);
+}
+
+.forbid-doc p {
+  max-height: none;
+  overflow: visible;
+  margin: 0 0 7px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--ink-2);
+  text-align: justify;
+}
+
+.forbid-doc .forbid-doc-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 9px;
+}
+
+.forbid-doc .forbid-doc-end {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* ---------------- 滑动解锁 ----------------
+   range 输入透明铺在轨道上，真正的视觉由下面的 track/fill/knob 画，
+   这样既能拖动又能用键盘左右键，不用自己写指针追踪。 */
+
+.forbid-slide {
+  position: relative;
+  flex: none;
+  height: 42px;
+  --p: 0;
+}
+
+.forbid-slide input[type="range"] {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: not-allowed;
+}
+
+.forbid-slide[data-state="armed"] input[type="range"],
+.forbid-slide[data-state="unlocked"] input[type="range"] {
+  cursor: grab;
+}
+
+.forbid-slide input[type="range"]:active {
+  cursor: grabbing;
+}
+
+.forbid-slide-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--bad-line);
+  border-radius: 21px;
+  background: var(--surface-2);
+}
+
+.forbid-slide[data-state="locked"] .forbid-slide-track {
+  opacity: .6;
+}
+
+.forbid-slide-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--p) * 1%);
+  background: linear-gradient(90deg, rgba(179, 74, 64, .14), rgba(179, 74, 64, .34));
+}
+
+.forbid-slide-text {
+  position: relative;
+  margin: 0 auto;
+  /* 左右让出圆球的位置，别让文字压到球上 */
+  padding: 0 40px;
+  font-size: 11px;
+  letter-spacing: .04em;
+  color: var(--ink-3);
+  pointer-events: none;
+  text-align: center;
+}
+
+.forbid-slide[data-state="unlocked"] .forbid-slide-text {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.forbid-slide-knob {
+  position: absolute;
+  top: 4px;
+  left: calc(4px + (100% - 42px) * var(--p) / 100);
+  width: 34px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  font-size: 13px;
+  color: var(--bad);
+  background: #fff;
+  border: 1px solid var(--bad-line);
+  box-shadow: 0 1px 3px rgba(35, 39, 43, .18);
+  pointer-events: none;
+}
+
+.forbid-slide[data-state="unlocked"] .forbid-slide-knob {
+  animation: forbidKnob 1.6s ease-in-out infinite;
+}
+
+@keyframes forbidKnob {
+  50% { box-shadow: 0 0 0 4px rgba(179, 74, 64, .18); }
+}
+
+/* 拖动时圆球跟着进度滚，一个整圈对应 0→100。
+   箭头跟着转会很怪，所以这一段换成球面上的一颗点：它转起来就是滚动。 */
+.forbid-slide[data-state="armed"] .forbid-slide-knob {
+  transform: rotate(calc(var(--p) * 3.6deg));
+}
+
+.forbid-knob-ball {
+  display: none;
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--bad);
+}
+
+.forbid-slide[data-state="armed"] .forbid-knob-ball {
+  display: block;
+}
+
+.forbid-slide[data-state="armed"] .forbid-knob-arrow {
+  display: none;
+}
+
+/* 拖到底：球变成恶魔脸，脸只在这里出现。
+   26px 撑满 34×32 的滑块本体，留白太多会像个贴纸 */
+.forbid-knob-face {
+  display: none;
+  width: 26px;
+  height: 26px;
+}
+
+.forbid-slide[data-state="unlocked"] .forbid-knob-arrow,
+.forbid-slide[data-state="igniting"] .forbid-knob-arrow {
+  display: none;
+}
+
+.forbid-slide[data-state="unlocked"] .forbid-knob-face,
+.forbid-slide[data-state="igniting"] .forbid-knob-face {
+  display: block;
+}
+
+.forbid-slide[data-state="unlocked"] .forbid-slide-knob .forbid-knob-face {
+  animation: forbidGrin 2.4s ease-in-out infinite;
+}
+
+@keyframes forbidGrin {
+  0%, 100% { transform: scale(1); }
+  46% { transform: scale(1.06); }
+  54% { transform: scale(.98); }
+}
+
+/* 22px 下画线条会糊成一团，所以脸用实心红底 + 白色五官，
+   先保住剪影（圆脑袋 + 两只往外撇的角）。三角形斜眼 + 锯齿嘴是
+   「凶」在两三个像素里还能读出来的最小组合，圆润的笑脸会被读成 emoji */
+.kf-head,
+.kf-horn {
+  fill: var(--bad);
+}
+
+.kf-eye,
+.kf-teeth {
+  fill: #fff;
+}
+
+/* 点确认后：脸转两圈、面板闪一下，再关窗 */
+#forbiddenLayer.is-igniting .forbid-slide-knob {
+  animation: forbidSpin .74s cubic-bezier(.35, .7, .2, 1) forwards;
+}
+
+#forbiddenLayer.is-igniting .forbid-slide-track {
+  background: rgba(179, 74, 64, .16);
+}
+
+#forbiddenLayer.is-igniting .forbid-modal {
+  animation: forbidFlash .74s ease-out;
+}
+
+#forbiddenLayer.is-igniting .forbid-stripe {
+  animation-duration: .5s;
+}
+
+@keyframes forbidSpin {
+  to { transform: rotate(720deg); }
+}
+
+@keyframes forbidFlash {
+  0% { box-shadow: 0 10px 34px rgba(179, 74, 64, .16); }
+  30% { box-shadow: 0 0 0 10px rgba(179, 74, 64, .14), 0 10px 34px rgba(179, 74, 64, .30); }
+  100% { box-shadow: 0 10px 34px rgba(179, 74, 64, .16); }
+}
+
+#forbiddenGate {
+  flex: none;
+  margin: 0;
+  max-height: none;
+  overflow: visible;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--ink-3);
+}
+
+#forbiddenGate[data-kind="ok"] {
+  color: var(--bad);
+}
+
+#forbiddenGate[data-kind="bad"] {
+  color: var(--bad);
+}
+
+.forbid-modal .modal-actions {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* 红色主按钮只给这类不可逆操作，别在别处复用 */
+.btn.danger {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: #fff;
+}
+
+.btn.danger:hover:not(:disabled) {
+  border-color: #a04137;
+  background: #a04137;
+}
+
+.btn.danger:disabled {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  opacity: .9;
+}
+
+/* ---------------- 打包目标选择 ---------------- */
+
+.goal-modal {
+  width: min(540px, calc(100% - 26px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.goal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.goal-flare {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--bad);
+  background: var(--bad-soft);
+  border: 1px solid var(--bad-line);
+}
+
+.goal-head-text h3 {
+  margin: 0;
+}
+
+.goal-sub {
+  margin: 1px 0 0;
+  font-size: 10.5px;
+  letter-spacing: .03em;
+  color: var(--ink-3);
+}
+
+.goal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.goal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px 10px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color .12s, background .12s;
+}
+
+.goal-card:hover {
+  border-color: var(--line-3);
+  background: var(--surface-2);
+}
+
+.goal-card[aria-checked="true"] {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  box-shadow: inset 0 0 0 1px var(--bad-line);
+}
+
+.goal-key {
+  font-size: 9.5px;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+}
+
+.goal-card[aria-checked="true"] .goal-key {
+  color: var(--bad);
+}
+
+.goal-card strong {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.goal-card small {
+  font-size: 10.5px;
+  line-height: 15px;
+  color: var(--ink-2);
+}
+
+.goal-tag {
+  margin-top: auto;
+  padding-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--bad);
+}
+
+.goal-modal .modal-actions {
+  flex: none;
+}
+
+@media (max-width: 430px) {
+  .goal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

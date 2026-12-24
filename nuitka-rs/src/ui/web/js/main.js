@@ -7,6 +7,8 @@ const VIEWS = [
   ['mode', 'views/mode.html'],
   ['standard', 'views/standard.html'],
   ['graph', 'views/graph.html'],
+  // 设置面板只有一份，标准模式和图形模式共用；必须排在两个控制器之前装进来
+  ['settings', 'views/settings.html'],
   ['overlays', 'views/overlays.html'],
 ];
 
@@ -34,8 +36,14 @@ async function boot() {
     return;
   }
 
-  // 顺序：模式选择、图形模式的入口先就位，标准模式控制器最后接管旧页面。
+  // 顺序：模式选择、共享设置面板、图形模式入口先就位，标准模式控制器最后接管旧页面。
+  // 设置面板要在两个控制器之前装载：它保留的是标准模式那套控件 id，
+  // 两个控制器加载时按 id 绑事件才能都找得到。
   await import('./mode.js');
+  await import('./settings.js');
+  // 打包目标弹窗要在两个控制器装载之前就位，它们构建前都会来问一句
+  const goal = await import('./buildgoal.js');
+  goal.initBuildGoal();
   await import('./graph.js');
   await import('./standard.js');
 

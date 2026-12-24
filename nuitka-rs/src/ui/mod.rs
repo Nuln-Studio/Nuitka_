@@ -407,6 +407,27 @@ async fn scan_pythons() -> Result<Vec<PythonOption>, String> {
 
 /// 启动打包。缺库这件事不再靠静态检查预判（按名字猜容易猜错，代价是让人去装不存在的包），
 /// 而是由 `build::run` 在产物生成后试运行一次，真缺库了再顺着报错指回 Python 环境。
+#[derive(serde::Deserialize)]
+struct ForbiddenAcceptPayload {
+    agreement_version: u32,
+    confirmation: String,
+}
+
+#[tauri::command]
+fn forbidden_state() -> nuitka::extreme::AckState {
+    nuitka::extreme::state()
+}
+
+#[tauri::command]
+fn forbidden_accept(payload: ForbiddenAcceptPayload) -> Result<nuitka::extreme::AckState, String> {
+    nuitka::extreme::accept(payload.agreement_version, &payload.confirmation)
+}
+
+#[tauri::command]
+fn forbidden_forget() -> Result<(), String> {
+    nuitka::extreme::forget()
+}
+
 #[tauri::command]
 async fn start_build(app: AppHandle, request: build::Request) -> Result<build::Outcome, String> {
     let handle = app.clone();
@@ -750,6 +771,9 @@ pub fn run() {
             scan_pythons,
             start_build,
             cancel_build,
+            forbidden_state,
+            forbidden_accept,
+            forbidden_forget,
             open_log,
             open_path,
             open_url,
