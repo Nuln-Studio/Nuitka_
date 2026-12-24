@@ -237,6 +237,18 @@ pub(crate) struct Request {
     /// "" 自动 / "yes" / "no"
     #[serde(default)]
     pub lto: String,
+    /// 极端模式本次目标：size / speed / balanced，空串表示不启用。
+    #[serde(default)]
+    pub goal: String,
+    /// 预构建闭包交给 Nuitka 的 --nofollow-import-to；由 extreme 预检填写。
+    #[serde(default)]
+    pub nofollow_imports: Vec<String>,
+    /// 本次档位决定的 --python-flag；由 extreme 预检填写。
+    #[serde(default)]
+    pub forbidden_python_flags: Vec<String>,
+    /// 闭包确认未触达的可选链，对应 --noinclude-<name>-mode=nofollow。
+    #[serde(default)]
+    pub forbidden_noinclude: Vec<String>,
 }
 
 impl Request {
@@ -277,6 +289,10 @@ impl Request {
             jobs: 0,
             no_compression: false,
             lto: String::new(),
+            goal: String::new(),
+            nofollow_imports: Vec::new(),
+            forbidden_python_flags: Vec::new(),
+            forbidden_noinclude: Vec::new(),
         }
     }
 }
@@ -316,6 +332,9 @@ pub(crate) struct Outcome {
     /// 走了「纯英文工作区重试」时记下工作区路径，界面用它弹一句说明；没走就是空串
     #[serde(default)]
     pub escaped_to: String,
+    /// 极端模式摘要（已启用时才有）；普通构建为空串。
+    #[serde(default)]
+    pub forbidden_summary: String,
 }
 
 /// 只在日志里躺着的已知警告，命中就翻译成面向用户的一句话。
@@ -472,7 +491,43 @@ fn arguments_for(request: &Request, free_mb: Option<u64>) -> Vec<String> {
         "no" => args.push("--lto=no".into()),
         _ => {}
     }
-    args.extend(extra_tokens(&request.extra));
+    // 极端模式只「加」参数，不覆盖用户自己写在 --extra 里的开关；重复的同一个
+    // python-flag / nofollow 声明不会再次追加。
+    let extra = extra_tokens(&request.extra);
+    for flag in &request.forbidden_python_flags {
+        let flag = flag.trim();
+        if flag.is_empty() {
+            continue;
+        }
+        let already = extra.iter().any(|token| {
+            token
+                .strip_prefix("--python-flag=")
+                .is_some_and(|value| value.split(',').any(|part| part.trim() == flag))
+        });
+        if !already {
+            args.push(format!("--python-flag={flag}"));
+        }
+    }
+    let explicit_nofollow = extra.iter().any(|token| {
+        token == "--follow-imports" || token.starts_with("--nofollow-import-to")
+    });
+    if !explicit_nofollow {
+        for package in &request.nofollow_imports {
+            if !package.trim().is_empty() {
+                args.push(format!("--nofollow-import-to={}", package.trim()));
+            }
+        }
+    }
+    for chain in &request.forbidden_noinclude {
+        let chain = chain.trim().to_ascii_lowercase();
+        if matches!(chain.as_str(), "pytest" | "setuptools" | "unittest" | "pydoc") {
+            let prefix = format!("--noinclude-{chain}-mode");
+            if !extra.iter().any(|token| token.starts_with(&prefix)) {
+                args.push(format!("{prefix}=nofollow"));
+            }
+        }
+    }
+    args.extend(extra);
     args.push(request.script.clone());
     args
 }
@@ -690,7 +745,7 @@ fn count_files(dir: &Path, depth: u8) -> usize {
 /// 产物试运行的观察窗口。单文件产物要先自解压，几秒钟都算正常。
 const SMOKE_SECONDS: u64 = 8;
 
-enum Smoke {
+pub(crate) enum Smoke {
     /// 起来了（包括还在跑=GUI 程序启动成功）
     Started,
     /// 一启动就死在缺包上
@@ -701,7 +756,7 @@ enum Smoke {
 
 /// 真跑一次产物。这是唯一能抓「动态导入缺包」的手段：
 /// 编译时 Nuitka 只跟静态 import 图，`importlib.import_module("yaml")` 它看不见。
-fn smoke_run(exe: &Path) -> Result<Smoke, BuildError> {
+pub(crate) fn smoke_run(exe: &Path) -> Result<Smoke, BuildError> {
     let mut command = crate::util::command(exe);
     // 按用户双击的方式跑：当前目录设成产物所在目录。
     // 脚本里 `open("UI/Style1.qss")` 这种相对路径、同目录的 config.ini 都靠它才对得上；
@@ -1231,6 +1286,7 @@ fn stopped(
         kind,
         notices: notices.to_vec(),
         escaped_to: escaped_to.to_string(),
+        forbidden_summary: String::new(),
     })
 }
 
@@ -1247,10 +1303,14 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
     mut on_line: F,
 ) -> Result<Outcome, BuildError> {
     let deadline = timeout.map(|limit| Instant::now() + limit);
+    // 极端模式预检会往本次请求上补编译期开关；只改副本，绝不能污染调用方的配置。
+    let mut owned_request = request.clone();
+    let request = &mut owned_request;
     // 计时从进函数就开始：环境探测（python / 编译器）也要算进总时长，
     // 否则「超时 6 秒」却报 seconds: 3，读日志的人会以为哪里算错了。
     let started = Instant::now();
-    let script = Path::new(request.script.trim());
+    let script_path = Path::new(request.script.trim()).to_path_buf();
+    let script = script_path.as_path();
     if !script.is_file() {
         return Err(BuildError::ScriptMissing(format!(
             "入口脚本不存在：{}",
@@ -1314,6 +1374,8 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
         ));
     }
     let tool = version.and_then(toolchain::resolve);
+    let extreme = super::extreme::prepare_build(request, &python, &out_dir, &mut on_line)
+        .map_err(BuildError::Environment)?;
     if let Some(tool) = &tool {
         on_line(&format!("[环境] 使用编译器：{}", tool.describe()));
     }
@@ -1493,10 +1555,18 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
         .map(|path| path.display().to_string())
         .unwrap_or_default();
     let produced = !target.is_empty() && Path::new(&target).exists();
+    let mut extreme_gates_ran = false;
+    let mut forbidden_summary = String::new();
+    if result.ok && produced && let Some(context) = extreme {
+        let finished = super::extreme::finish_build(context, Path::new(&target), request, &mut on_line)
+            .map_err(BuildError::Environment)?;
+        extreme_gates_ran = finished.gates_ran;
+        forbidden_summary = finished.summary;
+    }
 
     // 编译通过不等于产物能用：动态导入的库在编译阶段是隐形的，
     // 只有真跑一次才知道。窗口用户可以在设置里关掉，因为 GUI 程序会闪一下。
-    if result.ok && produced && request.smoke {
+    if result.ok && produced && request.smoke && !extreme_gates_ran {
         match product_exe(request, Path::new(&target)) {
             Some(exe) => {
                 on_line(&format!(
@@ -1524,6 +1594,7 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
                             kind: OutcomeKind::SmokeMissing,
                             notices,
                             escaped_to,
+                            forbidden_summary,
                         });
                     }
                     Smoke::Crashed { code, detail } => {
@@ -1554,6 +1625,7 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
                             kind: OutcomeKind::SmokeCrashed,
                             notices,
                             escaped_to,
+                            forbidden_summary,
                         });
                     }
                 }
@@ -1572,6 +1644,7 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
             kind: OutcomeKind::Success,
             notices,
             escaped_to,
+            forbidden_summary,
         })
     } else {
         // result.ok 但没产物 = 编译成功却找不到 exe；否则就是 Nuitka 编译本身失败
@@ -1594,6 +1667,7 @@ pub(crate) fn run_with_timeout<F: FnMut(&str)>(
             kind,
             notices,
             escaped_to,
+            forbidden_summary,
         })
     }
 }
@@ -2121,6 +2195,10 @@ mod tests {
             jobs: 0,
             no_compression: false,
             lto: String::new(),
+            goal: String::new(),
+            nofollow_imports: Vec::new(),
+            forbidden_python_flags: Vec::new(),
+            forbidden_noinclude: Vec::new(),
         }
     }
 
@@ -2853,6 +2931,7 @@ which among other things depends on it.";
                     .to_string(),
             ],
             escaped_to: String::new(),
+            forbidden_summary: String::new(),
         };
         let text = serde_json::to_string(&outcome).expect("序列化");
         assert!(text.contains("\"notices\""));

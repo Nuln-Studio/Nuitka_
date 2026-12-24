@@ -162,6 +162,9 @@ pub(crate) struct Form {
     pub no_compression: bool,
     #[serde(default)]
     pub lto: String,
+    /// 极端模式本次目标：由打包前的目标弹窗选择，不写进项目配置。
+    #[serde(skip)]
+    pub goal: String,
 }
 
 impl Default for Form {
@@ -195,6 +198,7 @@ impl Default for Form {
             jobs: 0,
             no_compression: false,
             lto: String::new(),
+            goal: String::new(),
         }
     }
 }

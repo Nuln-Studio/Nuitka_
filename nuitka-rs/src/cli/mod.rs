@@ -728,6 +728,11 @@ fn request_of(effective: &Effective) -> build::Request {
         jobs: form.jobs,
         no_compression: form.no_compression,
         lto: form.lto.clone(),
+        // 极端模式目前只由 GUI 的目标弹窗驱动；CLI 请求保持普通构建。
+        goal: String::new(),
+        nofollow_imports: Vec::new(),
+        forbidden_python_flags: Vec::new(),
+        forbidden_noinclude: Vec::new(),
     }
 }
 
@@ -1993,6 +1998,10 @@ mod tests {
             jobs: 8,
             no_compression: true,
             lto: "no".to_string(),
+            goal: String::new(),
+            nofollow_imports: Vec::new(),
+            forbidden_python_flags: Vec::new(),
+            forbidden_noinclude: Vec::new(),
         };
         // plus_arguments 就是完整命令去掉 exe 后的参数；喂给真正的 CLI 解析器，再还原成构建请求。
         let words = build::plus_arguments(&original);
