@@ -1,0 +1,53 @@
+# ---- 构建产物 ----
+target/
+nuitka-rs/gen/
+*.pdb
+*.rlib
+*.rmeta
+
+# ---- 本机工具链配置（target-dir 是绝对路径，换机器就错，见 README「构建」） ----
+nuitka-rs/.cargo/
+
+# ---- 安装器与本地原型（不入库，见 项目结构.md 第 3 节） ----
+/m5-installer/
+/m5-path-prompt/
+
+# ---- 源码树副本与临时校验输出 ----
+/nuitka-rs-preview/
+/nuitka-rs-preview-config/
+/nuitka-rs-graph-preview/
+nuitka-rs/.tmp-verify/
+
+# ---- Nuitka / Python 构建垃圾 ----
+/1/
+/1.build/
+__pycache__/
+*.pyc
+nuitka-crash-report.xml
+*.log
+
+# ---- 演示视频与录屏（单文件超 100MB，GitHub 会拒收） ----
+docs/*.mp4
+
+# ---- 未被任何文档引用的素材（只是切图源） ----
+docs/screenshots/小N-*.png
+nuitka-rs/src/ui/web/mascot/xiaon-flip.webp
+/Nuitka++.ico
+/Nuitka++.png
+/Nuitka-Logo-Symbol.png
+/Nuitka-Logo-Symbol.svg
+
+# ---- 个人阶段稿与试验脚本 ----
+/1.py
+/1.md
+/1-配置.json
+/gui.py
+/Oadmin.py
+/relyon.py
+/rs/
+/nuitka-rs/make_avatars.py
+/Nuitka++ 环境向导设计稿（MSVC 无人值守 + 工具链自选）.md
+
+# ---- IDE ----
+.idea/
+*.iml
