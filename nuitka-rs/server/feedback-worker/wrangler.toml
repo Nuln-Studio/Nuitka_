@@ -1,0 +1,17 @@
+name = "nuitka-feedback"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# 先在 Cloudflare 创建 KV：npx wrangler kv namespace create FEEDBACK_KV
+# 把返回的 id 填到下面
+[[kv_namespaces]]
+binding = "FEEDBACK_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# 走现有站点的一个路径，不新增子域名
+routes = [
+  { pattern = "www.nulnstudio.com/api/feedback*", zone_name = "nulnstudio.com" }
+]
+
+[observability]
+enabled = true
