@@ -3,7 +3,7 @@
 **查看中文文档**：
 [中文](README.md)
 
-**Current version: 0.5.0-12 (Beta)** · Graph programming mode and Extreme mode are live
+**Current version: 0.5.0** · Graph programming mode and Extreme mode are live
 
 <!-- Tech stack -->
 [![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555)](https://www.rust-lang.org/)
@@ -187,7 +187,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
 | [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | Extreme mode (Chinese): the four action classes, goals and profiles, the four gates and rollback, reporting and auditing |
-| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.0-12) |
+| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.0) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |
@@ -239,4 +239,4 @@ The licence is still GPL-3.0, but we also hang an [MITNC-1.0 stance statement](N
 
 ## Version numbering
 
-Releases and source versions are two separate tracks: `Cargo.toml` and the About page show the source version (currently `0.5.0-12`), bumped with every build; the installer on the Releases page carries the public number, and the two are not meant to match digit for digit. Pick your download from the release notes, and check the About page for what is actually running.
+The release tag, `Cargo.toml` and the About page always carry the same number — one glance tells you what you are running. During beta the number takes a `-NN-beta` suffix (`NN` being the internal build counter); going stable drops the suffix and keeps the number, so `0.5.0-12-beta` is followed by plain `0.5.0`.

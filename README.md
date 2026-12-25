@@ -3,7 +3,7 @@
 **Read in English**:
 [English](README.Eng.md)
 
-**当前版本：0.5.0-12（Beta）** · 图形编程模式与极端模式已上线
+**当前版本：0.5.0** · 图形编程模式与极端模式已上线
 
 <!-- 技术栈 -->
 [![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555)](https://www.rust-lang.org/)
@@ -185,7 +185,7 @@ nuitka-rs/
 | [docs/CLI详细上手说明.md](docs/CLI详细上手说明.md) | 命令行从零上手：环境检查、最小例子、配置文件、CI 与退出码 |
 | [docs/图形编程模式.md](docs/图形编程模式.md) | 图形编程模式：入口、拖拽与垃圾桶、参数文档、和标准模式的同步 |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | 极端模式：剥 / 关 / 删 / 压四类动作、目标与档位、四道门禁与回滚、报告与审计 |
-| [更新摘要.txt](更新摘要.txt) | 各版本更新摘要（最新条目 0.5.0-12） |
+| [更新摘要.txt](更新摘要.txt) | 各版本更新摘要（最新条目 0.5.0） |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | 反馈接收端：Pages Functions、KV、邮件通知与管理页 |
 | [docs/改进计划.md](docs/改进计划.md) | 待修 Bug、小功能清单与质量门 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 行为准则 |
@@ -237,4 +237,4 @@ cargo build && cargo test --lib
 
 ## 版本号说明
 
-对外 Release 与源码版本是两套编号：仓库 `Cargo.toml` 与程序「关于」页显示的是源码版本（当前 `0.5.0-12`），随每次构建递增；Release 页的安装包按对外编号发，两者不对应同一个数字。装哪个看 Release 说明，程序内部是哪个版本看「关于」页。
+Release 标签、`Cargo.toml`、程序「关于」页三者是同一个号，一眼能对上。Beta 期间号后面挂 `-NN-beta`（`NN` 是内部构建递增号），转正式版时去掉后缀、号本身不变——所以 `0.5.0-12-beta` 之后的正式版就是 `0.5.0`。

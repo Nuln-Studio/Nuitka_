@@ -51,3 +51,4 @@ nuitka-rs/src/ui/web/mascot/xiaon-flip.webp
 # ---- IDE ----
 .idea/
 *.iml
+dist-release/
