@@ -1,9 +1,13 @@
-# Nuitka++
+<p align="center">
+  <img src="nuitka-rs/icons/icon.png" width="112" height="112" alt="Nuitka++">
+</p>
 
-**查看中文文档**：
-[中文](README.md)
+<h1 align="center">Nuitka++</h1>
 
-**Current version: 0.5.0-12 (Beta)** · Graph programming mode and Extreme mode are live
+<p align="center">
+  <b>查看中文文档</b>：<a href="README.md">中文</a><br>
+  <b>Current version: 0.5.0-12 (Beta)</b> · Graph programming mode and Extreme mode are live
+</p>
 
 <!-- Tech stack -->
 [![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555)](https://www.rust-lang.org/)
