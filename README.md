@@ -18,18 +18,18 @@
   <a href="https://github.com/Nuln-Studio/Nuitka_/pulls"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&labelColor=555" alt="PRs Welcome"></a>
 </p>
 
-<!-- 下载入口：放在徽章后面、正文之前，别让人先读一屏再回头找 -->
-
-
-[![下载最新版](https://img.shields.io/badge/下载-Nuitka%2B%2B%20最新版-2ea44f.svg?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Nuln-Studio/Nuitka_/releases)
-[![Gitee 镜像](https://img.shields.io/badge/Gitee-代码镜像-C71D23.svg?style=for-the-badge&logo=gitee&logoColor=white)](https://gitee.com/nuln-studio/Nuitka_)
-
 > **去哪下**：[GitHub Releases](https://github.com/Nuln-Studio/Nuitka_/releases) 取最新那个 `.zip`，解压双击 `nuitka-rs.exe` 就能用，不用安装。
 > GitHub 打不开的话，[Gitee 仓库](https://gitee.com/nuln-studio/Nuitka_) 是同步的代码镜像，发行版还没往那边传，需要自己编译。
 ***
 **从零构建PythonEXE程序，即使你没有Python，即使你没装nuitka，即使你没有适合的C编译器，都可以用Nuitka++来一键解决！**
 
 `软件下载完成后，如果你的环境不完整，点击准备环境或立刻准备环境，随后按需选择Python版本或C编译器种类(3.13 及以上只能用 MSVC；3.12 及以下 MSVC 和 winlibs 都行，其中 3.12 推荐 MSVC、3.11 及以下推荐 winlibs)，确认即可开始自动帮您配置环境`
+
+<!-- 下载入口：看完使用说明再给按钮 -->
+<p align="center">
+  <a href="https://github.com/Nuln-Studio/Nuitka_/releases"><img src="https://img.shields.io/badge/下载-Nuitka%2B%2B%20最新版-2ea44f.svg?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版"></a>&emsp;<a href="https://gitee.com/nuln-studio/Nuitka_"><img src="https://img.shields.io/badge/Gitee-代码镜像-C71D23.svg?style=for-the-badge&logo=gitee&logoColor=white" alt="Gitee 镜像"></a>
+</p>
+
 | 你的环境还不错 | 你的环境不咋地 |
 | -- | -- |
 | ![不错](docs/screenshots/haibucuo.png) | ![不咋地](docs/screenshots/buzadi.png) |
