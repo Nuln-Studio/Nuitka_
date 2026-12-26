@@ -21,7 +21,7 @@
 
 <!-- Download: shown after the usage note so people know what they are getting -->
 > [!TIP]
-> **Current version: 0.5.0-12 (Beta)** · Graph programming mode and Extreme mode are live
+> **Current version: 0.5.0-13 (Beta)** · Graph programming mode and Extreme mode are live
 >
 > Grab the newest `.exe` from [GitHub Releases](https://github.com/Nuln-Studio/Nuitka_/releases) — it installs directly. If GitHub is unreachable, switch to the [Gitee mirror](https://gitee.com/nuln-studio/Nuitka_) (releases are not mirrored there yet, so you would have to build it yourself).
 >
@@ -186,7 +186,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
 | [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | Extreme mode (Chinese): the four action classes, goals and profiles, the four gates and rollback, reporting and auditing |
-| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.0-12) |
+| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.0-13) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |
@@ -243,4 +243,4 @@ The licence is still GPL-3.0, but we also hang an [MITNC-1.0 stance statement](N
 
 ## Version numbering
 
-Releases and source versions are two separate tracks: `Cargo.toml` and the About page show the source version (currently `0.5.0-12`), bumped with every build; the installer on the Releases page carries the public number, and the two are not meant to match digit for digit. Pick your download from the release notes, and check the About page for what is actually running.
+Releases and source versions are two separate tracks: `Cargo.toml` and the About page show the source version (currently `0.5.0-13`), bumped with every build; the installer on the Releases page carries the public number, and the two are not meant to match digit for digit. Pick your download from the release notes, and check the About page for what is actually running.
