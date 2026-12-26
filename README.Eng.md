@@ -5,30 +5,29 @@
 <h1 align="center">Nuitka++</h1>
 
 <p align="center">
-  <b>查看中文文档</b>：<a href="README.md">中文</a><br>
-  <b>Current version: 0.5.0-12 (Beta)</b> · Graph programming mode and Extreme mode are live
+  <b>查看中文文档</b>：<a href="README.md">中文</a>
 </p>
 
-<!-- Badge diamond: 1-2-3-2-1 -->
+<!-- Badge trapezoid: 2-3-2-1, wide on top, narrow at the bottom -->
 <p align="center">
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555" alt="Rust 1.75+"></a><br>
-  <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Tauri-2.0-24C8DB.svg?logo=tauri&style=flat-square&labelColor=555" alt="Tauri 2.0"></a>&nbsp;&nbsp;<a href="https://nuitka.net/"><img src="https://img.shields.io/badge/Nuitka-4.3.5+-F5A623.svg?style=flat-square&labelColor=555" alt="Nuitka 4.3.5+"></a><br>
-  <a href="https://www.microsoft.com/windows"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows&style=flat-square&labelColor=555" alt="Windows 10 / 11"></a>&nbsp;&nbsp;<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.8%2B-3776AB.svg?logo=python&style=flat-square&labelColor=555" alt="Python 3.8+"></a>&nbsp;&nbsp;<a href="https://nuitka.net/"><img src="https://img.shields.io/badge/Compiler-MSVC%20%7C%20MinGW-5C2D91.svg?style=flat-square&labelColor=555" alt="MSVC / MinGW"></a><br>
+  <a href="https://www.microsoft.com/windows"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows&style=flat-square&labelColor=555" alt="Windows 10 / 11"></a>&nbsp;&nbsp;<a href="https://nuitka.net/"><img src="https://img.shields.io/badge/Compiler-MSVC%20%7C%20MinGW-5C2D91.svg?style=flat-square&labelColor=555" alt="MSVC / MinGW"></a><br>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555" alt="Rust 1.75+"></a>&nbsp;&nbsp;<a href="https://tauri.app/"><img src="https://img.shields.io/badge/Tauri-2.0-24C8DB.svg?logo=tauri&style=flat-square&labelColor=555" alt="Tauri 2.0"></a>&nbsp;&nbsp;<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.8%2B-3776AB.svg?logo=python&style=flat-square&labelColor=555" alt="Python 3.8+"></a><br>
   <a href="https://developer.microsoft.com/microsoft-edge/webview2/"><img src="https://img.shields.io/badge/Runtime-WebView2-24C8DB.svg?logo=microsoftedge&style=flat-square&labelColor=555" alt="WebView2"></a>&nbsp;&nbsp;<a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg?style=flat-square&labelColor=555" alt="GPL-3.0"></a><br>
   <a href="https://github.com/Nuln-Studio/Nuitka_/pulls"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&labelColor=555" alt="PRs Welcome"></a>
 </p>
 
-> **Where to get it**: grab the newest `.zip` from [GitHub Releases](https://github.com/Nuln-Studio/Nuitka_/releases), unzip it, and double-click `nuitka-rs.exe`. No installer needed.
-> If GitHub is unreachable, the [Gitee repository](https://gitee.com/nuln-studio/Nuitka_) is a synced code mirror; releases are not mirrored there yet, so you would have to build it yourself.
 ***
 **Build a Python EXE from scratch — even if you don't have Python installed, even if Nuitka isn't set up, even if no suitable C compiler is available. Nuitka++ handles it all in one click!**
 
-`Once the app is downloaded, if your environment is incomplete, click "Prepare Environment" or "Prepare Now", then pick the Python version or C compiler you need (Python 3.13 and above: MSVC only. 3.12 and below: either works — MSVC is the pick on 3.12, winlibs on 3.11 and below), confirm, and the app will configure everything automatically.`
-
 <!-- Download: shown after the usage note so people know what they are getting -->
-<p align="center">
-  <a href="https://github.com/Nuln-Studio/Nuitka_/releases"><img src="https://img.shields.io/badge/Download-Nuitka%2B%2B%20latest-2ea44f.svg?style=for-the-badge&logo=github&logoColor=white" alt="Download latest"></a>&emsp;<a href="https://gitee.com/nuln-studio/Nuitka_"><img src="https://img.shields.io/badge/Gitee-code%20mirror-C71D23.svg?style=for-the-badge&logo=gitee&logoColor=white" alt="Gitee mirror"></a>
-</p>
+> [!TIP]
+> **Current version: 0.5.0-12 (Beta)** · Graph programming mode and Extreme mode are live
+>
+> Grab the newest `.exe` from [GitHub Releases](https://github.com/Nuln-Studio/Nuitka_/releases) — it installs directly. If GitHub is unreachable, switch to the [Gitee mirror](https://gitee.com/nuln-studio/Nuitka_) (releases are not mirrored there yet, so you would have to build it yourself).
+>
+> [![Nuitka website](https://img.shields.io/badge/Nuitka-website-F5A623.svg?style=flat-square&labelColor=555)](https://nuitka.net/) [![Nuitka repository](https://img.shields.io/badge/Nuitka-repository-181717.svg?logo=github&logoColor=white&style=flat-square&labelColor=555)](https://github.com/Nuitka/Nuitka)<br>[![Download latest](https://img.shields.io/badge/Download-Nuitka%2B%2B%20latest-2ea44f.svg?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Nuln-Studio/Nuitka_/releases)&emsp;[![Gitee mirror](https://img.shields.io/badge/Gitee-code%20mirror-C71D23.svg?style=for-the-badge&logo=gitee&logoColor=white)](https://gitee.com/nuln-studio/Nuitka_)
+>
+> `Once the app is downloaded, if your environment is incomplete, click "Prepare Environment" or "Prepare Now", then pick the Python version or C compiler you need (Python 3.13 and above: MSVC only. 3.12 and below: either works — MSVC is the pick on 3.12, winlibs on 3.11 and below), confirm, and the app will configure everything automatically.`
 
 | Your environment is decent | Your environment is a mess |
 | -- | -- |
@@ -233,8 +232,13 @@ cargo build && cargo test --lib
 
 Docs-only changes are fine too. This repo is Chinese-first with `.Eng.md` siblings (`README.Eng.md`, `docs/CONTRIBUTING.Eng.md`) — change one, change the other.
 
-**Nothing Claude-related is accepted here.** Not PRs, not issues, not comments, not docs, not toolchains — and any artifact bearing the `Anthropic` name is sent back outright. Details in the "AI submissions policy" section of [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md).
+---
+> [!WARNING]
+> **Note that our team does not accept anything Claude-related, or anything from that company**: not PRs, issues, comments, docs, or toolchains; any PR or issue bearing the `Anthropic` name is sent back outright. Details in the "AI submissions policy" section of [docs/CONTRIBUTING.Eng.md](docs/CONTRIBUTING.Eng.md).
+>
+> This applies to PR and issue contributions only — the app itself still packages Claude-related content, so your own workflow is not restricted.
 
+---
 The licence is still GPL-3.0, but we also hang an [MITNC-1.0 stance statement](NOTICE.Eng.md): this project is not to be used to train Anthropic's models. That statement spells out its own legal limits — worth reading.
 
 ## Version numbering

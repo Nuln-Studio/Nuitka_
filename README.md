@@ -5,30 +5,31 @@
 <h1 align="center">Nuitka++</h1>
 
 <p align="center">
-  <b>Read in English</b>: <a href="README.Eng.md">English</a><br>
-  <b>当前版本：0.5.0-12（Beta）</b> · 图形编程模式与极端模式已上线
+  <b>Read in English</b>: <a href="README.Eng.md">English</a>
 </p>
 
-<!-- 徽章菱形：1-2-3-2-1 -->
+<!-- 徽章梯形：2-3-2-1，上宽下窄 -->
 <p align="center">
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555" alt="Rust 1.75+"></a><br>
-  <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Tauri-2.0-24C8DB.svg?logo=tauri&style=flat-square&labelColor=555" alt="Tauri 2.0"></a>&nbsp;&nbsp;<a href="https://nuitka.net/"><img src="https://img.shields.io/badge/Nuitka-4.3.5+-F5A623.svg?style=flat-square&labelColor=555" alt="Nuitka 4.3.5+"></a><br>
-  <a href="https://www.microsoft.com/windows"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows&style=flat-square&labelColor=555" alt="Windows 10 / 11"></a>&nbsp;&nbsp;<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.8%2B-3776AB.svg?logo=python&style=flat-square&labelColor=555" alt="Python 3.8+"></a>&nbsp;&nbsp;<a href="https://nuitka.net/"><img src="https://img.shields.io/badge/Compiler-MSVC%20%7C%20MinGW-5C2D91.svg?style=flat-square&labelColor=555" alt="MSVC / MinGW"></a><br>
+  <a href="https://www.microsoft.com/windows"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows&style=flat-square&labelColor=555" alt="Windows 10 / 11"></a>&nbsp;&nbsp;<a href="https://nuitka.net/"><img src="https://img.shields.io/badge/Compiler-MSVC%20%7C%20MinGW-5C2D91.svg?style=flat-square&labelColor=555" alt="MSVC / MinGW"></a><br>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.75+-orange.svg?logo=rust&style=flat-square&labelColor=555" alt="Rust 1.75+"></a>&nbsp;&nbsp;<a href="https://tauri.app/"><img src="https://img.shields.io/badge/Tauri-2.0-24C8DB.svg?logo=tauri&style=flat-square&labelColor=555" alt="Tauri 2.0"></a>&nbsp;&nbsp;<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.8%2B-3776AB.svg?logo=python&style=flat-square&labelColor=555" alt="Python 3.8+"></a><br>
   <a href="https://developer.microsoft.com/microsoft-edge/webview2/"><img src="https://img.shields.io/badge/Runtime-WebView2-24C8DB.svg?logo=microsoftedge&style=flat-square&labelColor=555" alt="WebView2"></a>&nbsp;&nbsp;<a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg?style=flat-square&labelColor=555" alt="GPL-3.0"></a><br>
   <a href="https://github.com/Nuln-Studio/Nuitka_/pulls"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&labelColor=555" alt="PRs Welcome"></a>
 </p>
 
-> **去哪下**：[GitHub Releases](https://github.com/Nuln-Studio/Nuitka_/releases) 取最新那个 `.zip`，解压双击 `nuitka-rs.exe` 就能用，不用安装。
-> GitHub 打不开的话，[Gitee 仓库](https://gitee.com/nuln-studio/Nuitka_) 是同步的代码镜像，发行版还没往那边传，需要自己编译。
 ***
 **从零构建PythonEXE程序，即使你没有Python，即使你没装nuitka，即使你没有适合的C编译器，都可以用Nuitka++来一键解决！**
 
-`软件下载完成后，如果你的环境不完整，点击准备环境或立刻准备环境，随后按需选择Python版本或C编译器种类(3.13 及以上只能用 MSVC；3.12 及以下 MSVC 和 winlibs 都行，其中 3.12 推荐 MSVC、3.11 及以下推荐 winlibs)，确认即可开始自动帮您配置环境`
+
 
 <!-- 下载入口：看完使用说明再给按钮 -->
-<p align="center">
-  <a href="https://github.com/Nuln-Studio/Nuitka_/releases"><img src="https://img.shields.io/badge/下载-Nuitka%2B%2B%20最新版-2ea44f.svg?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版"></a>&emsp;<a href="https://gitee.com/nuln-studio/Nuitka_"><img src="https://img.shields.io/badge/Gitee-代码镜像-C71D23.svg?style=for-the-badge&logo=gitee&logoColor=white" alt="Gitee 镜像"></a>
-</p>
+> [!TIP]
+> **当前版本：0.5.0-12（Beta）** · 图形编程模式与极端模式已上线
+>
+> [GitHub Releases](https://github.com/Nuln-Studio/Nuitka_/releases) 取最新那个 `.exe`，可直接安装；GitHub 打不开就换 [Gitee 镜像](https://gitee.com/nuln-studio/Nuitka_)（发行版还没往那边传，需要自己编译）。
+>
+> [![Nuitka 官网](https://img.shields.io/badge/Nuitka-官网-F5A623.svg?style=flat-square&labelColor=555)](https://nuitka.net/) [![Nuitka 仓库](https://img.shields.io/badge/Nuitka-仓库-181717.svg?logo=github&logoColor=white&style=flat-square&labelColor=555)](https://github.com/Nuitka/Nuitka)<br>[![下载最新版](https://img.shields.io/badge/下载-Nuitka%2B%2B%20最新版-2ea44f.svg?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Nuln-Studio/Nuitka_/releases)&emsp;[![Gitee 镜像](https://img.shields.io/badge/Gitee-代码镜像-C71D23.svg?style=for-the-badge&logo=gitee&logoColor=white)](https://gitee.com/nuln-studio/Nuitka_)
+>
+>`软件下载完成后，如果你的环境不完整，点击准备环境或立刻准备环境，随后按需选择Python版本或C编译器种类(3.13 及以上只能用 MSVC；3.12 及以下 MSVC 和 winlibs 都行，其中 3.12 推荐 MSVC、3.11 及以下推荐 winlibs)，确认即可开始自动帮您配置环境`
 
 | 你的环境还不错 | 你的环境不咋地 |
 | -- | -- |
@@ -229,8 +230,14 @@ cargo build && cargo test --lib
 
 只想改文档也行。这个仓库是中文为主、英文同名加 `.Eng.md`（`README.Eng.md`、`docs/CONTRIBUTING.Eng.md`），改一份记得同步另一份。
 
-**Claude 相关的任何内容都不收。** PR、Issue、评论、文档、工具链，一个都不接；带 `Anthropic` 字样的产物直接退回。细则见 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) 的「AI 提交政策」。
 
+---
+> [!WARNING]
+> **需要注意的是，我们团队拒绝接受任何 Claude 以及其公司有关的内容**：PR、Issue、评论、文档、工具链；带 `Anthropic` 字样的 PR 或 issue 直接退回。细则见 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) 的「AI 提交政策」。
+>
+> 只针对 PR 及 issue 相关贡献，我们的软件支持打包 Claude 相关内容，您的体验不会受到任何限制。
+
+---
 协议仍是 GPL-3.0，但我们另挂了一份 [MITNC-1.0 立场声明](NOTICE.md)：不欢迎本项目被拿去训练 Anthropic 的模型。那份声明的法律边界写得很明白，值得看一眼。
 
 ## 版本号说明
