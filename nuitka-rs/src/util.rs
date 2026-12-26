@@ -22,6 +22,41 @@ pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// 系统 curl 的位置。Windows 10 1803 起自带在 System32。
+///
+/// 不用裸名交给 PATH 解析：GUI 进程的 PATH 可能被安装器或外部工具改过，
+/// 解析到别处就是 `无法启动 curl.exe：不支持该请求 (os error 50)` 这种
+/// 看不出原因、也不好在用户机器上复现的失败。
+#[cfg(windows)]
+fn curl_path() -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .unwrap_or_else(|| std::ffi::OsString::from(r"C:\Windows"));
+    let exe = std::path::Path::new(&root).join("System32").join("curl.exe");
+    if exe.is_file() {
+        exe
+    } else {
+        std::path::PathBuf::from("curl.exe")
+    }
+}
+
+#[cfg(not(windows))]
+fn curl_path() -> std::path::PathBuf {
+    std::path::PathBuf::from("curl")
+}
+
+/// curl，默认压掉黑框。
+pub(crate) fn curl() -> Command {
+    command(curl_path())
+}
+
+/// 同样的 curl，但不加 `CREATE_NO_WINDOW`。
+///
+/// 安全软件对「带隐藏控制台标志」的子进程创建更敏感，偶尔直接拒绝；
+/// 下载这类长流程宁可闪一下黑框，也不要整条流程失败。
+pub(crate) fn curl_plain() -> Command {
+    Command::new(curl_path())
+}
+
 /// 杀掉整棵进程树。
 ///
 /// Nuitka 下面还挂着 scons、cl.exe、link.exe 一大票子进程，只终止直接子进程会

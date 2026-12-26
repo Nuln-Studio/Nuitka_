@@ -902,7 +902,7 @@ fn post_json(endpoint: &str, payload: &str) -> Result<String, String> {
     use std::io::Write;
     use std::process::Stdio;
 
-    let mut child = util::command("curl.exe")
+    let mut child = util::curl()
         .args([
             "-sS",
             "--fail-with-body",

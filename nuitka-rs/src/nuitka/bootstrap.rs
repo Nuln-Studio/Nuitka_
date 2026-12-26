@@ -1030,7 +1030,7 @@ fn github_asset(python_line: &str) -> Result<(String, String), String> {
 }
 
 fn curl_text(url: &str) -> Result<String, String> {
-    let output = crate::util::command("curl.exe")
+    let output = crate::util::curl()
         .arg("-L")
         .arg("--fail")
         .arg("--silent")

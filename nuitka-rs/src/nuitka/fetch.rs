@@ -15,7 +15,7 @@ fn describe(output: &std::process::Output) -> String {
 }
 
 fn curl() -> Command {
-    crate::util::command("curl.exe")
+    crate::util::curl()
 }
 
 /// HEAD 一次拿远端大小；拿不到就返回 0，界面会退化成不定长进度。
@@ -107,28 +107,43 @@ where
     }
 
     let initial = std::fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0);
-    let mut child = curl()
-        .arg("-L")
-        .arg("--fail")
-        .arg("--retry")
-        .arg("3")
-        .arg("--connect-timeout")
-        .arg("20")
-        .arg("--speed-time")
-        .arg("15")
-        .arg("--speed-limit")
-        .arg("1024")
-        .arg("--max-time")
-        .arg("900")
-        .arg("-C")
-        .arg("-")
-        .arg("-sS")
-        .arg("-o")
-        .arg(dest)
-        .arg(url)
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("无法启动 curl.exe：{error}"))?;
+
+    let mut args: Vec<std::ffi::OsString> = Vec::new();
+    for flag in [
+        "-L",
+        "--fail",
+        "--retry",
+        "3",
+        "--connect-timeout",
+        "20",
+        "--speed-time",
+        "15",
+        "--speed-limit",
+        "1024",
+        "--max-time",
+        "900",
+        "-C",
+        "-",
+        "-sS",
+        "-o",
+    ] {
+        args.push(flag.into());
+    }
+    args.push(dest.as_os_str().to_os_string());
+    args.push(url.into());
+
+    // 先走压黑框那条；被安全软件拒绝时退回带窗口的启动。
+    // 少这一个标志最多闪一下黑框，比整条下载流程卡在启动上强。
+    let mut child = match curl().args(&args).stderr(Stdio::piped()).spawn() {
+        Ok(child) => child,
+        Err(first) => crate::util::curl_plain()
+            .args(&args)
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|second| {
+                format!("无法启动 curl.exe：{first}（退回带窗口启动仍失败：{second}）")
+            })?,
+    };
 
     let mut last_bytes = initial;
     let mut last_tick = Instant::now();
