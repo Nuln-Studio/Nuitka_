@@ -303,7 +303,18 @@ function renderUpdate(result) {
     group.releases.push(release);
   });
 
+  // 排序：推荐（已发布）版本所在分组排第一，最新自编译版本所在分组紧随其后，其余保持原有顺序。
+  const orderedGroups = [];
+  [recommended, latest].forEach((version) => {
+    const group = groups.find((item) =>
+      item.releases.some((release) => String(release.version) === version));
+    if (group && !orderedGroups.includes(group)) orderedGroups.push(group);
+  });
   groups.forEach((group) => {
+    if (!orderedGroups.includes(group)) orderedGroups.push(group);
+  });
+
+  orderedGroups.forEach((group) => {
     const meta = UPDATE_CATEGORIES[group.category] || UPDATE_CATEGORIES['release-unpublished'];
     const section = document.createElement('section');
     section.className = 'update-group';
