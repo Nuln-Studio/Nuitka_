@@ -54,7 +54,7 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Progress, not log spam**: during the build you get a progress ring plus stage text; errors surface in a dialog with the reason, and full output goes to `nuitka-rs.log` next to the executable
 - **Chinese-path rescue**: when a build fails and the script / output / temp path contains CJK, you can enable "retry in an all-ASCII workspace" in Settings (off by default, workspace cleaned up afterwards)
 - **People's Feedback**: standard and graph modes share the same full-page feedback view, which attaches a sanitised environment/log snapshot and submits it to the studio; entry lives in the workbench, graph Settings, and standard Settings
-- **Update check**: the About page button reads [versions.json](versions.json) from the repo root (Gitee / GitHub raw in order, falling back to the built-in copy); it lists every version grouped as Release published / Release unpublished / Beta / Beta debug (self-compiled), enlarges the latest one, and shows a recommendation with download links
+- **Update check**: the About page button reads [versions.json](versions.json) from the repo root (Gitee / GitHub raw in order; if both fail it reports the failure and offers release-page links, with no offline copy baked into the app); it lists every version grouped as Release published / Release unpublished / Beta / Beta debug (self-compiled), enlarges the latest one, and shows a recommendation with download links
 
 On first launch it runs an environment check and only lets you in if you pass:
 

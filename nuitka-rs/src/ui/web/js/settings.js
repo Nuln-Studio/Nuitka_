@@ -182,8 +182,6 @@ async function exportDiagnostics() {
 
 /* ---------------- 关于：检查更新 ---------------- */
 
-let updateResult = null;
-
 // 版本分类：已发布/未发布的 Release、已发布 Beta，以及源码里的 Beta 调试版（自编译）。
 const UPDATE_CATEGORIES = {
   'release-published': {
@@ -234,8 +232,8 @@ function badge(text, kind) {
 function renderUpdate(result) {
   const panel = $('updatePanel');
   if (!panel) return;
-  updateResult = result;
   panel.classList.remove('hidden');
+  if ($('updateFail')) $('updateFail').classList.add('hidden');
 
   const current = String(result.current_version || '');
   const latest = String(result.latest_version || '');
@@ -256,8 +254,10 @@ function renderUpdate(result) {
     status = '当前版本 v' + current + ' 比清单里的最新版本 v' + latest + ' 还新，可能用的是开发版。';
   }
   if ($('updateStatus')) $('updateStatus').textContent = status;
-  if ($('updateSource')) {
-    $('updateSource').textContent = '来源：' + (result.source_label || '未知');
+  const source = $('updateSource');
+  if (source) {
+    source.textContent = '来源：' + (result.source_label || '未知');
+    source.classList.remove('hidden');
   }
 
   const notice = $('updateNotice');
@@ -455,6 +455,7 @@ async function checkForUpdates() {
   if (hint) hint.textContent = '正在从 Gitee / GitHub 读取版本清单…';
   if (panel) panel.classList.remove('hidden');
   if ($('updateStatus')) $('updateStatus').textContent = '正在读取版本清单…';
+  if ($('updateFail')) $('updateFail').classList.add('hidden');
 
   try {
     const result = await bridge.invoke('check_updates');
@@ -466,12 +467,18 @@ async function checkForUpdates() {
     }
   } catch (error) {
     if (panel) panel.classList.remove('hidden');
-    if ($('updateStatus')) $('updateStatus').textContent = '读取版本清单失败：' + String(error);
-    if ($('updateSource')) $('updateSource').textContent = '';
-    if ($('updateNotice')) {
-      $('updateNotice').textContent = updateResult ? '下面是上一次读取到的版本清单。' : '';
-      $('updateNotice').classList.toggle('hidden', !updateResult);
+    if ($('updateStatus')) $('updateStatus').textContent = '读取版本清单失败，请检查网络后重试。';
+    if ($('updateSource')) {
+      $('updateSource').textContent = '';
+      $('updateSource').classList.add('hidden');
     }
+    if ($('updateNotice')) $('updateNotice').classList.add('hidden');
+    if ($('updateRecommend')) $('updateRecommend').classList.add('hidden');
+    if ($('updateList')) $('updateList').replaceChildren();
+    if ($('updateFailText')) {
+      $('updateFailText').textContent = String(error && error.message ? error.message : error);
+    }
+    if ($('updateFail')) $('updateFail').classList.remove('hidden');
     if (hint) hint.textContent = '读取失败，可稍后再试';
   } finally {
     button.disabled = false;
@@ -538,6 +545,16 @@ function bind() {
       const button = event.target.closest('button[data-url]');
       if (!button) return;
       openUpdateLink(button.dataset.url);
+    });
+  }
+  if ($('updateOpenGithub')) {
+    $('updateOpenGithub').addEventListener('click', () => {
+      openUpdateLink('https://github.com/Nuln-Studio/Nuitka_/releases');
+    });
+  }
+  if ($('updateOpenGitee')) {
+    $('updateOpenGitee').addEventListener('click', () => {
+      openUpdateLink('https://gitee.com/nuln-studio/Nuitka_');
     });
   }
 

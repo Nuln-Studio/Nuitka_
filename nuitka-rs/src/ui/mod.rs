@@ -405,7 +405,7 @@ async fn scan_pythons() -> Result<Vec<PythonOption>, String> {
     .map_err(|error| error.to_string())
 }
 
-/// 检查更新：读取仓库根目录的 versions.json（Gitee → GitHub → 程序内置）。
+/// 检查更新：读取仓库根目录的 versions.json（Gitee → GitHub，都失败时返回错误）。
 #[tauri::command]
 async fn check_updates() -> Result<nuitka::update::UpdateCheck, String> {
     tauri::async_runtime::spawn_blocking(nuitka::update::check)

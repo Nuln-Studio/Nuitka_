@@ -858,6 +858,28 @@
   color: var(--ink-3);
 }
 
+.update-fail {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.update-fail p {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.update-fail-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 #checkUpdate.is-loading .ic {
   animation: updateSpin 0.8s linear infinite;
 }

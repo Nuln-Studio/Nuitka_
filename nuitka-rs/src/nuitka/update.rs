@@ -1,6 +1,6 @@
 //! 检查更新：从 Gitee / GitHub 的 raw 链接读取仓库根目录的 `versions.json`。
 //!
-//! 两个地址都拿不到时退回编译进程序的同一份清单，保证离线也能看到所有版本。
+//! 两个地址都拿不到时直接返回错误，由界面提示检查网络并给出发布页入口。
 //! 远程内容一律按不可信数据处理：只解析成结构体，不执行、不拼接命令。
 
 use std::process::Stdio;
@@ -14,9 +14,6 @@ pub(crate) const GITEE_RAW: &str =
 pub(crate) const GITHUB_RAW: &str =
     "https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json";
 
-/// 程序内置的版本清单：与仓库根目录 `versions.json` 是同一份文件，编译时嵌入。
-const BUILTIN_MANIFEST: &str = include_str!("../../../versions.json");
-
 /// 清单格式版本，字段含义变化时递增。
 const MANIFEST_SCHEMA: u32 = 1;
 
@@ -26,7 +23,7 @@ struct RawSource {
     raw: &'static str,
 }
 
-/// 读取顺序：Gitee → GitHub → 程序内置。
+/// 读取顺序：Gitee → GitHub。
 const SOURCES: &[RawSource] = &[
     RawSource {
         id: "gitee",
@@ -145,7 +142,7 @@ pub(crate) struct UpdateCheck {
     pub recommendation: String,
     pub update_available: bool,
     pub releases: Vec<Release>,
-    /// `gitee` / `github` / `builtin`
+    /// `gitee` / `github`
     pub source: String,
     pub source_label: String,
     pub source_url: String,
@@ -340,7 +337,7 @@ fn finish(
     }
 }
 
-/// 检查更新：Gitee → GitHub 依次尝试，全部失败时用程序内置清单兜底。
+/// 检查更新：Gitee → GitHub 依次尝试，全部失败时返回错误。
 pub(crate) fn check() -> Result<UpdateCheck, String> {
     check_with(fetch_remote)
 }
@@ -384,35 +381,23 @@ where
         }
     }
 
-    // 远端全挂：退回编译时嵌入的同一份 versions.json。
-    let parsed = parse_manifest(BUILTIN_MANIFEST, current)
-        .map_err(|error| format!("内置版本清单损坏：{error}"))?;
-    let notice = if failures.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "网络读取失败（{}），已改用程序内置的版本清单。",
-            failures.join("；")
-        )
-    };
-    Ok(finish(
-        parsed,
-        current,
-        "builtin",
-        "程序内置",
-        "",
-        notice,
-    ))
+    Err(format!("Gitee 与 GitHub 都不可用（{}）", failures.join("；")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn repo_manifest() -> String {
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../versions.json"))
+            .expect("仓库根目录的 versions.json 应存在")
+    }
+
     #[test]
-    fn builtin_manifest_is_valid_and_sorted() {
+    fn repo_manifest_is_valid_and_sorted() {
+        let text = repo_manifest();
         let parsed =
-            parse_manifest(BUILTIN_MANIFEST, env!("CARGO_PKG_VERSION")).expect("内置版本清单应可解析");
+            parse_manifest(&text, env!("CARGO_PKG_VERSION")).expect("仓库版本清单应可解析");
         assert_eq!(parsed.latest, "0.5.0-15-beta");
         // 推荐的是最新已发布版本，不是源码里的自编译调试版。
         assert_eq!(parsed.recommended, "0.5.0-13-beta");
@@ -498,23 +483,24 @@ mod tests {
 
     #[test]
     fn update_available_compares_prerelease_numbers() {
+        let text = repo_manifest();
         assert!(
-            parse_manifest(BUILTIN_MANIFEST, "0.5.0-13-beta")
+            parse_manifest(&text, "0.5.0-13-beta")
                 .unwrap()
                 .update_available
         );
         assert!(
-            parse_manifest(BUILTIN_MANIFEST, "0.5.0-14-beta")
+            parse_manifest(&text, "0.5.0-14-beta")
                 .unwrap()
                 .update_available
         );
         assert!(
-            !parse_manifest(BUILTIN_MANIFEST, "0.5.0-15-beta")
+            !parse_manifest(&text, "0.5.0-15-beta")
                 .unwrap()
                 .update_available
         );
         assert!(
-            !parse_manifest(BUILTIN_MANIFEST, "0.6.0")
+            !parse_manifest(&text, "0.6.0")
                 .unwrap()
                 .update_available
         );
@@ -662,27 +648,25 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_the_builtin_manifest_when_both_sources_fail() {
+    fn errors_when_both_sources_fail() {
         let mut calls = 0;
-        let result = check_with(|_| {
+        let error = check_with(|_| {
             calls += 1;
             Err(format!("失败 {calls}"))
         })
-        .unwrap();
+        .unwrap_err();
         assert_eq!(calls, 2);
-        assert_eq!(result.source, "builtin");
-        assert_eq!(result.source_label, "程序内置");
-        assert!(result.notice.contains("Gitee"));
-        assert!(result.notice.contains("GitHub"));
-        assert!(result.notice.contains("程序内置"));
-        assert_eq!(result.latest_version, "0.5.0-15-beta");
-        assert_eq!(result.releases.len(), 11);
+        assert!(error.contains("Gitee"));
+        assert!(error.contains("GitHub"));
+        assert!(error.contains("都不可用"));
+        assert!(error.contains("失败 1"));
+        assert!(error.contains("失败 2"));
     }
 
     #[test]
-    fn falls_back_when_the_remote_body_is_not_a_valid_manifest() {
+    fn errors_when_no_source_returns_a_valid_manifest() {
         let mut calls = 0;
-        let result = check_with(|_| {
+        let error = check_with(|_| {
             calls += 1;
             if calls == 1 {
                 Ok("<html>not json</html>".to_string())
@@ -690,8 +674,9 @@ mod tests {
                 Err("超时".to_string())
             }
         })
-        .unwrap();
-        assert_eq!(result.source, "builtin");
-        assert!(result.notice.contains("不是合法的 JSON"));
+        .unwrap_err();
+        assert_eq!(calls, 2);
+        assert!(error.contains("不是合法的 JSON"));
+        assert!(error.contains("超时"));
     }
 }
