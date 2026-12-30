@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "latest": "0.5.0-14-beta",
+  "recommended": "0.5.0-14-beta",
+  "recommendation": "推荐使用 0.5.0-14-beta（Beta）：图形编程模式与极端模式均已可用，下载链路更稳、参数详情更完整。还在用旧版的话，直接下载最新版覆盖安装即可，不需要重装环境。",
+  "sources": {
+    "github": "https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json",
+    "gitee": "https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json"
+  },
+  "releases": [
+    {
+      "version": "0.5.0-14-beta",
+      "date": "2026-12-30",
+      "channel": "beta",
+      "title": "图形模式参数元信息与搭建区提示",
+      "summary": "右键积木的参数详情新增元信息块，搭建区底部提示改写为完整说明。",
+      "notes": [
+        "右键积木的参数详情新增元信息：取值形式、命令写法、写入位置、是否必选、默认值、来源、别名、Nuitka 原分类、是否已放进搭建区",
+        "搭建区底部提示改写为完整说明：拖动调整顺序，右键查看中文说明、取值形式、写入位置、互斥与依赖规则、本机 Nuitka 帮助原文"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.5.0-13-beta",
+      "date": "2026-12-26",
+      "channel": "beta",
+      "title": "下载链路加固与新应用图标",
+      "summary": "curl 固定走系统绝对路径，启动失败自动重试；关于页与安装器换上新图标。",
+      "notes": [
+        "下载链路加固：curl 一律走 %SystemRoot%\\System32\\curl.exe 绝对路径，不再交给 PATH 解析",
+        "启动被拒绝时（如 os error 50）自动去掉 CREATE_NO_WINDOW 重试一次，两次原始错误都会提示",
+        "新应用图标：黑底圆角、白 N、右竖顶端红白双波浪、右下双加号"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.5.0-12-beta",
+      "date": "2026-12-25",
+      "channel": "beta",
+      "title": "极端模式上线，设置页与反馈页统一",
+      "summary": "极端模式接上裁剪内核与四道门禁，标准与图形模式共用设置页和反馈整页。",
+      "notes": [
+        "极端模式接上剥 / 关 / 删 / 压裁剪内核与四道门禁（结构 / 启动 / 能力 / 环境）",
+        "标准模式与图形模式共用同一张设置页和「人民的意见」整页",
+        "吉祥物小N加入界面，修复部分已知问题"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.4.5-11-beta",
+      "date": "2026-12-23",
+      "channel": "beta",
+      "title": "打包缓存与自检链路修复",
+      "summary": "修复打包被 Nuitka 缓存层与自检链路漏判的问题，加入吉祥物小N。",
+      "notes": [
+        "修复打包被 Nuitka 缓存层与自检链路漏判的问题",
+        "加入吉祥物小N，修复部分已知问题"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.4.0-5-beta",
+      "date": "2026-12-19",
+      "channel": "beta",
+      "title": "命令语法选择与实时保存修复",
+      "summary": "复制命令可选原生 Nuitka 或 Nuitka++ 语法，修复退出时丢失空参数积木。",
+      "notes": [
+        "复制命令新增语法选择：原生 Nuitka 与 Nuitka++ 两种写法",
+        "修复退出时丢弃空参数积木、实时保存丢失的问题",
+        "统一标准模式与图形模式的人民的意见界面"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.4.0-2-beta",
+      "date": "2026-12-16",
+      "channel": "beta",
+      "title": "官网文档打开修复与文档更新",
+      "summary": "修复官网文档链接打不开的问题，补全图形编程模式与界面截图文档。",
+      "notes": [
+        "修复官网文档链接打不开的问题",
+        "文档更新：图形编程模式说明与界面截图补全"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.4.0-1-beta",
+      "date": "2026-12-16",
+      "channel": "beta",
+      "title": "图形编程模式上线",
+      "summary": "积木式图形编程模式正式上线，Tauri 界面拆分为多文件，操作更顺滑。",
+      "notes": [
+        "新增图形编程模式：三栏布局、积木拖拽、互斥规则与命令预览",
+        "Tauri 界面拆分为多文件，交互更顺滑"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.3.5",
+      "date": "2026-11-29",
+      "channel": "stable",
+      "title": "人民的意见反馈页",
+      "summary": "新增桌面反馈页与接收端，配置可提交到云端并邮件通知。",
+      "notes": [
+        "新增「人民的意见」桌面反馈页，附带脱敏后的环境与日志",
+        "接收端写入 KV，并通过邮件通知；管理后台支持搜索、筛选与导出 JSON"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-11-18",
+      "channel": "stable",
+      "title": "Python 版本选择与设置界面",
+      "summary": "支持选择 Python 版本并自动推荐匹配的编译器，新增设置界面与自动保存上次配置。",
+      "notes": [
+        "支持多版本 Python 选择下载，并按所选版本自动推荐 GCC / MSVC",
+        "新增设置界面与自动保存上次配置",
+        "完善弹窗提示与页脚版本号显示"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-11-08",
+      "channel": "stable",
+      "title": "环境探测的第一个可用版本",
+      "summary": "环境探测组件与 Tauri 外壳跑通，能检测本机 Python、Nuitka 与编译器。",
+      "notes": [
+        "初始化环境探测组件与 Tauri 外壳，可检测本机 Python、Nuitka 与 C 编译器",
+        "完成环境准备的基础流程"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    }
+  ]
+}
