@@ -589,7 +589,7 @@ fn resolve_data(value: &str, base: Option<&Path>) -> String {
     format!("{}={target}", resolved.display())
 }
 
-fn extra_tokens(extra: &str) -> Vec<String> {
+pub(crate) fn extra_tokens(extra: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut in_quotes = false;

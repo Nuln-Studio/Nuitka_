@@ -46,8 +46,8 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Environment self-check**: detects Python / Nuitka / MSVC / winlibs gcc and fills in whatever is missing (downloads portable Python, installs Nuitka from a mirror, triggers a winlibs download, or performs an unattended MSVC install)
 - **Real compile verification**: after setup, it actually compiles and runs a hello program. Only a successful run counts as "Excellent"; a version check alone is at best "Pending verification"
 - **One-click build**: single-file exe or standalone directory, with custom icon, console-window toggle, extra arguments, and data files/directories (qss / config / asset folders)
-- **Graph programming mode (Beta)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
-- **Extreme mode (Beta)**: scroll the risk agreement to the bottom, drag the slider all the way right, then click the red confirm button — only then can the switch be turned on; every build then asks what this run is for (smaller size / faster start / balanced) and applies measure / prune / disable / delete / compress to the product, with four gates per profile and a full rollback if any gate fails
+- **Graph programming mode (RC.1)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
+- **Extreme mode (RC.1)**: scroll the risk agreement to the bottom, drag the slider all the way right, then click the red confirm button — only then can the switch be turned on; every build then asks what this run is for (smaller size / faster start / balanced) and applies measure / prune / disable / delete / compress to the product, with four gates per profile and a full rollback if any gate fails
 - **Two-way mode sync**: blocks carry back into the standard form; `extra` arguments in the form become blocks where possible; preset management and config import/export still live under Complete Settings
 - **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
 - **Post-build smoke run**: launches the product once; missing modules or an instant crash are reported with the reason instead of "build succeeded but double-click does nothing"
@@ -64,7 +64,7 @@ On first launch it runs an environment check and only lets you in if you pass:
 | --- | --- |
 | ![Building](docs/screenshots/building.png) | ![Done](docs/screenshots/done.png) |
 
-## Graph programming mode (Beta)
+## Graph programming mode (RC.1)
 
 After passing the environment check, pick "Graph Programming Mode" from the mode chooser. The left panel is a searchable block library, the middle is the canvas, and the right side holds the command preview and workbench. Blocks can be dragged in, reordered, dragged back to the library, or dropped into the trash. Required blocks can be reordered but not deleted.
 
@@ -78,7 +78,7 @@ After passing the environment check, pick "Graph Programming Mode" from the mode
 
 See [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) for the full guide.
 
-## Extreme mode (Beta)
+## Extreme mode (RC.1)
 
 There is one switch under Settings → Experimental. It is not the kind of option you tick and forget: you have to **scroll the risk agreement to the very bottom → drag the slider from far left to far right → click the red confirm button**. If any of the three is missing, the button stays grey.
 
@@ -102,7 +102,7 @@ The choice applies to that single build only — it is not remembered and not wr
 
 Every profile has to clear four gates (structure / startup / capability / environment); if any gate fails the whole profile is **rolled back from a snapshot**, and the report states which item failed. Each deletion must be able to answer "why was this removed".
 
-Extreme mode only touches the product under `--output-dir`; sources, project config and `python3xx.dll` are left alone. It is still Beta: a pruned product that misbehaves usually fails without a clear error, which costs more to diagnose than a regular build — run it end to end in a test environment before shipping.
+Extreme mode only touches the product under `--output-dir`; sources, project config and `python3xx.dll` are left alone. It is currently RC.1 (release candidate): a pruned product that misbehaves usually fails without a clear error, which costs more to diagnose than a regular build — run it end to end in a test environment before shipping.
 
 ## Command line (batch builds)
 
@@ -229,7 +229,7 @@ To ship a new version: add an entry at the top of `releases`, update `latest` / 
 - If your VS version is newer than Nuitka's known list, detection may fail; pin the version with the `NUITKA_RS_MSVC=14.50` environment variable
 - Block order in graph mode is editor state; switching to standard mode and back keeps the parameters but rebuilds their visual order from the form
 - In graph mode, preset management and config import/export still go through Complete Settings
-- Extreme mode is Beta: the four gates catch structural damage, but a pruned product that goes wrong usually fails without a clear error, and costs more to diagnose and reproduce than a regular build
+- Extreme mode is RC.1: the four gates catch structural damage, but a pruned product that goes wrong usually fails without a clear error, and costs more to diagnose and reproduce than a regular build
 - Extreme mode's enablement lives in a local `forbidden.ack.json` (agreement version + confirmation time + body hash, never uploaded); when the agreement text changes the version is bumped and you are asked to confirm again
 - Turning extreme mode off does not roll back products that already exist — rebuild to get a regular product
 - No dark/light theme toggle yet — light only (maybe someday)

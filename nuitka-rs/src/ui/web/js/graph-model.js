@@ -186,14 +186,15 @@ function acceptsBare(option) {
 
 function setParsedValue(model, catalog, option, value) {
   if (option.group) {
+    const peers = [];
     for (const otherId of [...model.order]) {
       if (otherId === option.id) continue;
       const other = catalog.byId.get(otherId);
       if (other && other.group === option.group) {
-        model.selected.delete(otherId);
-        model.order = model.order.filter((id) => id !== otherId);
+        peers.push(otherId);
       }
     }
+    removeWithDependents(model, catalog, peers);
   }
 
   if (option.valueKind === 'list') {
@@ -216,14 +217,15 @@ function setParsedValue(model, catalog, option, value) {
   // 以显式模式为准，清掉已经不可能生效的积木，避免把无效组合继续传下去。
   if (option.group === 'mode') {
     const mode = option.fixedValue;
+    const incompatible = [];
     for (const id of [...model.order]) {
       if (id === option.id) continue;
       const other = catalog.byId.get(id);
       if (other && other.requiresMode && other.requiresMode !== mode) {
-        model.selected.delete(id);
-        model.order = model.order.filter((item) => item !== id);
+        incompatible.push(id);
       }
     }
+    removeWithDependents(model, catalog, incompatible);
   }
 }
 
@@ -296,6 +298,13 @@ function parseTokenList(model, catalog, tokens) {
 
 /** 把一整段标准模式的 extra 解析进模型：认得出来的成为积木，认不出的原样保留。 */
 export function applyExtraText(model, catalog, text) {
+  // 附加参数文本是这部分积木的唯一事实来源：先摘掉旧的 extra 积木再重解析，
+  // 否则从文本里删掉的参数仍会作为已选积木留在搭建区里。
+  const extraIds = [...model.order].filter((id) => {
+    const option = catalog.byId.get(id);
+    return option && option.bindKind === 'extra' && model.selected.has(id);
+  });
+  removeWithDependents(model, catalog, extraIds);
   const tokens = splitArgs(text || '');
   const raw = parseTokenList(model, catalog, tokens);
   model.rawExtraTokens = raw;
@@ -325,6 +334,45 @@ export function applyFormToModel(model, form, catalog) {
   }
   dropIncompatibleModes(model, catalog);
   return model;
+}
+
+function sameFormValue(left, right) {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    return left.every((item, index) => String(item) === String(right[index]));
+  }
+  return left === right;
+}
+
+/**
+ * 只同步表单里真正变化的字段：设置面板关闭时用它，图形模式独有的空值积木
+ * 和搭建顺序不会因为一次无关的开关切换被清掉。
+ */
+export function applyFormChanges(model, form, catalog) {
+  const previous = normalizeForm(model.form);
+  const next = normalizeForm(form);
+  const changed = new Set(
+    Object.keys(DEFAULT_FORM).filter((key) => !sameFormValue(previous[key], next[key]))
+  );
+  if (!changed.size) return [];
+  model.form = next;
+
+  for (const option of catalog.options) {
+    if (option.bindKind === 'extra') continue;
+    const key = option.bindKind === 'mode' ? 'mode' : option.field;
+    if (!key || !changed.has(key)) continue;
+    const checked = valueFromForm(option, next);
+    if (checked.active) {
+      const existing = model.selected.has(option.id);
+      model.selected.set(option.id, checked.value);
+      if (!existing) model.order.push(option.id);
+    } else if (model.selected.has(option.id)) {
+      removeWithDependents(model, catalog, [option.id]);
+    }
+  }
+  if (changed.has('extra')) applyExtraText(model, catalog, next.extra);
+  dropIncompatibleModes(model, catalog);
+  return Array.from(changed);
 }
 
 function sanitizeList(value) {
@@ -495,6 +543,23 @@ function removeInternal(model, id) {
   model.order = model.order.filter((item) => item !== id);
 }
 
+/** 移除这些积木，并递归摘掉依赖它们的已选积木。 */
+function removeWithDependents(model, catalog, ids) {
+  const queue = Array.isArray(ids) ? ids.slice() : [ids];
+  const removed = [];
+  while (queue.length) {
+    const id = queue.shift();
+    if (!model.selected.has(id)) continue;
+    removeInternal(model, id);
+    removed.push(id);
+    for (const otherId of [...model.order]) {
+      const other = catalog.byId.get(otherId);
+      if (other && (other.requires || []).includes(id)) queue.push(otherId);
+    }
+  }
+  return removed;
+}
+
 export function activateOption(model, catalog, id) {
   const option = catalog.byId.get(id);
   if (!option) return { ok: false, reason: '目录里找不到这个参数', removed: [] };
@@ -506,38 +571,30 @@ export function activateOption(model, catalog, id) {
 
   const removed = [];
   if (option.group) {
+    const peers = [];
     for (const otherId of [...model.order]) {
       if (otherId === id) continue;
       const other = catalog.byId.get(otherId);
       if (other && other.group === option.group) {
-        removeInternal(model, otherId);
-        removed.push(otherId);
+        peers.push(otherId);
       }
     }
+    removed.push(...removeWithDependents(model, catalog, peers));
   }
 
   model.selected.set(id, defaultActivationValue(option, model));
   model.order.push(id);
 
   if (option.group === 'mode') {
+    const incompatible = [];
     for (const otherId of [...model.order]) {
       if (otherId === id) continue;
       const other = catalog.byId.get(otherId);
       if (other && other.requiresMode && other.requiresMode !== option.fixedValue) {
-        removeInternal(model, otherId);
-        removed.push(otherId);
+        incompatible.push(otherId);
       }
     }
-  }
-
-  // 显式依赖：如果某个已选积木“要求”刚被移除的组，顺手把失效的也摘掉。
-  for (const otherId of [...model.order]) {
-    if (otherId === id) continue;
-    const other = catalog.byId.get(otherId);
-    if (other && (other.requires || []).includes(id) && !model.selected.has(id)) {
-      removeInternal(model, otherId);
-      removed.push(otherId);
-    }
+    removed.push(...removeWithDependents(model, catalog, incompatible));
   }
 
   return { ok: true, focus: false, removed };
@@ -546,17 +603,7 @@ export function activateOption(model, catalog, id) {
 export function removeOption(model, catalog, id) {
   const option = catalog.byId.get(id);
   if (!option || option.fixed || !model.selected.has(id)) return { ok: false, removed: [] };
-  const removed = [id];
-  removeInternal(model, id);
-
-  for (const otherId of [...model.order]) {
-    const other = catalog.byId.get(otherId);
-    if (other && (other.requires || []).includes(id)) {
-      removeInternal(model, otherId);
-      removed.push(otherId);
-    }
-  }
-  return { ok: true, removed };
+  return { ok: true, removed: removeWithDependents(model, catalog, [id]) };
 }
 
 export function clearOptional(model, catalog) {

@@ -388,23 +388,12 @@ fn add_dir(
 
 fn extract_license(files: &[FileNode], relative: &str) -> Option<String> {
     let prefix = format!("{}/", relative.trim_end_matches('/'));
+    let prefix_lower = prefix.to_ascii_lowercase();
     let metadata = files.iter().find(|file| {
-        file.relative
-            .to_ascii_lowercase()
-            .ends_with(".dist-info/metadata")
-            && (file
-                .relative
-                .eq_ignore_ascii_case(&format!("{prefix}metadata"))
-                || file.relative.eq_ignore_ascii_case("metadata"))
-    });
-    let metadata = metadata.or_else(|| {
-        files.iter().find(|file| {
-            file.relative
-                .to_ascii_lowercase()
-                .ends_with(".dist-info/metadata")
-                && (file.relative.starts_with(&prefix)
-                    || relative.to_ascii_lowercase().contains(".dist-info"))
-        })
+        let rel = file.relative.to_ascii_lowercase();
+        rel.ends_with(".dist-info/metadata")
+            && rel.starts_with(&prefix_lower)
+            && !rel[prefix_lower.len()..].contains('/')
     })?;
     let text = fs::read_to_string(&metadata.path).ok()?;
     let mut license = None;
@@ -435,18 +424,18 @@ fn extract_license(files: &[FileNode], relative: &str) -> Option<String> {
 }
 
 fn module_name_from_relative(relative: &str) -> Option<String> {
-    let lower = relative.to_ascii_lowercase();
-    let extension = extension_lower(&lower);
+    let extension = extension_lower(relative);
     if !matches!(extension.as_str(), "py" | "pyc" | "pyd") {
         return None;
     }
-    let mut parts: Vec<String> = lower.split('/').map(|part| part.to_string()).collect();
+    // Python 模块名区分大小写，包目录也可能带大写（PyQt6、PIL 等），不能整体转小写。
+    let mut parts: Vec<String> = relative.split('/').map(|part| part.to_string()).collect();
     let file = parts.pop()?;
-    let stem = stem_lower(&file);
-    if stem == "__init__" {
+    let stem = file.split('.').next().unwrap_or(&file);
+    if stem.eq_ignore_ascii_case("__init__") {
         // 包目录自身就是模块名。
     } else {
-        parts.push(stem);
+        parts.push(stem.to_string());
     }
     if parts.is_empty() {
         return None;
@@ -551,15 +540,13 @@ pub(crate) fn build_plan(
         // dist-info 是运行时 importlib.metadata 会读的元数据，能力门禁会过全量 import。
         let mut metadata_dirs = BTreeSet::new();
         for file in &files {
-            let lower = file.relative.to_ascii_lowercase();
-            if let Some((prefix, _)) = lower.rsplit_once("/") {
-                if let Some(index) = prefix.rfind(".dist-info") {
-                    let end = index + ".dist-info".len();
-                    let dir = &prefix[..end];
-                    metadata_dirs.insert(dir.to_string());
+            let mut path = Vec::new();
+            for part in file.relative.split('/') {
+                path.push(part);
+                if part.to_ascii_lowercase().ends_with(".dist-info") {
+                    metadata_dirs.insert(path.join("/"));
+                    break;
                 }
-            } else if lower.ends_with(".dist-info") {
-                metadata_dirs.insert(lower);
             }
         }
         let mut dirs: Vec<String> = metadata_dirs.into_iter().collect();
@@ -666,9 +653,8 @@ pub(crate) fn build_plan(
             // 子包：浅层 __init__ 对应的目录。
             let mut init_dirs: Vec<(usize, String)> = Vec::new();
             for file in &files {
-                let lower = file.relative.to_ascii_lowercase();
-                if let Some((dir, name)) = lower.rsplit_once('/')
-                    && matches!(extension_lower(&lower).as_str(), "py" | "pyc" | "pyd")
+                if let Some((dir, name)) = file.relative.rsplit_once('/')
+                    && matches!(extension_lower(&file.relative).as_str(), "py" | "pyc" | "pyd")
                     && stem_lower(name) == "__init__"
                     && dir.contains('/')
                 {
@@ -1488,6 +1474,52 @@ mod tests {
         assert!(paths.contains(&"unused/"), "{paths:?}");
         assert!(paths.contains(&"used/sub/"), "{paths:?}");
         assert!(!paths.contains(&"used/"), "{paths:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn closure_pruning_is_case_sensitive_and_keeps_used_uppercase_extensions() {
+        let dir = workspace("case");
+        let product = dir.join("Demo.dist");
+        fs::create_dir_all(product.join("CasePkg")).unwrap();
+        fs::create_dir_all(product.join("UnusedPkg")).unwrap();
+        fs::create_dir_all(product.join("Pillow-10.0.0.dist-info")).unwrap();
+        fs::write(product.join("main.exe"), b"MZ").unwrap();
+        fs::write(product.join("CasePkg/__init__.pyd"), b"init").unwrap();
+        fs::write(product.join("CasePkg/Keep.pyd"), b"keep").unwrap();
+        fs::write(product.join("CasePkg/Dead.pyd"), b"dead").unwrap();
+        fs::write(product.join("UnusedPkg/__init__.pyd"), b"unused").unwrap();
+        fs::write(
+            product.join("Pillow-10.0.0.dist-info/METADATA"),
+            b"Metadata-Version: 2.1\nName: Pillow\nLicense: MIT\n",
+        )
+        .unwrap();
+        let closure = closure_with(&["__main__", "CasePkg", "CasePkg.Keep"]);
+        let plan = build_plan(
+            &product,
+            Profile::Aggressive,
+            Goal::Balanced,
+            Some(&closure),
+            None,
+        )
+        .unwrap();
+        let paths: Vec<&str> = plan
+            .entries
+            .iter()
+            .map(|entry| entry.path.as_str())
+            .collect();
+        assert!(paths.contains(&"UnusedPkg/"), "{paths:?}");
+        assert!(paths.contains(&"CasePkg/Dead.pyd"), "{paths:?}");
+        assert!(paths.contains(&"Pillow-10.0.0.dist-info/"), "{paths:?}");
+        assert!(!paths.contains(&"CasePkg/"), "{paths:?}");
+        assert!(!paths.contains(&"CasePkg/Keep.pyd"), "{paths:?}");
+        assert!(!paths.contains(&"CasePkg/__init__.pyd"), "{paths:?}");
+        let dist_info = plan
+            .entries
+            .iter()
+            .find(|entry| entry.path == "Pillow-10.0.0.dist-info/")
+            .expect("dist-info entry");
+        assert_eq!(dist_info.license.as_deref(), Some("MIT"));
         let _ = fs::remove_dir_all(&dir);
     }
 

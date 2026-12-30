@@ -489,14 +489,14 @@ fn pyd_modules(target: &Path) -> Vec<String> {
     };
     let mut modules = BTreeSet::new();
     for (relative, _) in files {
-        let lower = relative.to_ascii_lowercase();
-        if !lower.ends_with(".pyd") {
+        if !relative.to_ascii_lowercase().ends_with(".pyd") {
             continue;
         }
-        let mut parts: Vec<String> = lower.split('/').map(str::to_string).collect();
+        // 导入探针需要真实模块名：PyQt6/QtCore.pyd 必须写成 PyQt6.QtCore。
+        let mut parts: Vec<String> = relative.split('/').map(str::to_string).collect();
         let file = parts.pop().unwrap_or_default();
         let stem = file.split('.').next().unwrap_or(&file).to_string();
-        if stem != "__init__" {
+        if !stem.eq_ignore_ascii_case("__init__") {
             parts.push(stem);
         }
         if !parts.is_empty() {
@@ -801,6 +801,25 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(check_capability(python, &dir, Profile::Safe, &[]), "pass");
         check_chinese_console(python).expect("936 控制台中文输出");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pyd_modules_keep_the_real_module_case() {
+        let dir = std::env::temp_dir().join(format!("nuitka-gate-pyd-case-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("PyQt6")).unwrap();
+        std::fs::create_dir_all(dir.join("PIL")).unwrap();
+        std::fs::create_dir_all(dir.join("lower")).unwrap();
+        std::fs::write(dir.join("PyQt6/__init__.pyd"), b"x").unwrap();
+        std::fs::write(dir.join("PyQt6/QtCore.pyd"), b"x").unwrap();
+        std::fs::write(dir.join("PIL/_imaging.cp312-win_amd64.pyd"), b"x").unwrap();
+        std::fs::write(dir.join("lower/mod.pyd"), b"x").unwrap();
+        let modules = pyd_modules(&dir);
+        assert!(modules.contains(&"PyQt6.QtCore".to_string()), "{modules:?}");
+        assert!(modules.contains(&"PyQt6".to_string()), "{modules:?}");
+        assert!(modules.contains(&"PIL._imaging".to_string()), "{modules:?}");
+        assert!(modules.contains(&"lower.mod".to_string()), "{modules:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

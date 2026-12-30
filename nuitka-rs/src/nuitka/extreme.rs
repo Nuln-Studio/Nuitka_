@@ -415,6 +415,36 @@ pub(crate) fn validate_request(
 }
 
 /// 打包前：校验 ack、算闭包、填编译期参数。返回值是 None 表示本次没有启用极端模式。
+fn user_pinned_imports(extra: &[String]) -> bool {
+    extra.iter().any(|token| {
+        token == "--follow-imports"
+            || token == "--nofollow-import-to"
+            || token.starts_with("--nofollow-import-to=")
+    })
+}
+
+fn fallback_note(
+    requested: Profile,
+    rolled_back: &[String],
+    applied: Option<Profile>,
+) -> Option<String> {
+    if rolled_back.is_empty() {
+        return None;
+    }
+    Some(match applied {
+        Some(profile) => format!(
+            "请求的 {} 档未通过门禁，已降级到 {} 档（回滚过：{}）",
+            requested.as_str(),
+            profile.as_str(),
+            rolled_back.join(" → ")
+        ),
+        None => format!(
+            "请求的档位均未通过门禁，已逐级回滚到未裁剪产物：{}",
+            rolled_back.join(" → ")
+        ),
+    })
+}
+
 pub(crate) fn prepare_build(
     request: &mut Request,
     python: &Path,
@@ -480,9 +510,7 @@ pub(crate) fn prepare_build(
             nofollow = closure.suggested_nofollow();
         }
         // 用户自己写了 --follow-imports / --nofollow-import-to 时绝不覆盖或冲突。
-        if request.extra.contains("--follow-imports")
-            || request.extra.contains("--nofollow-import-to")
-        {
+        if user_pinned_imports(&build::extra_tokens(&request.extra)) {
             nofollow.clear();
         }
     }
@@ -749,8 +777,11 @@ pub(crate) fn finish_build(
         };
         // 先恢复成原始产物，再应用这一档；这样失败时只需 restore 到备份。
         if let Err(error) = prune::restore_backup(&backup) {
-            prune::remove_backup(&backup);
-            return Err(format!("恢复原始产物失败：{error}"));
+            // 恢复失败时原始备份是唯一完好副本，必须保留给用户手动恢复。
+            return Err(format!(
+                "恢复原始产物失败：{error}；原始备份保留在 {}",
+                backup.root.display()
+            ));
         }
         let applied = match prune::apply_plan(target, &plan) {
             Ok(value) => value,
@@ -816,11 +847,8 @@ pub(crate) fn finish_build(
     let after_bytes = prune::total_bytes(target)?;
     let after_startup = gate::measure_startup_pair(target, request.console);
     let licenses_touched = touched_licenses(&deleted);
-    if rolled_back.len() > 1 {
-        notes.push(format!(
-            "请求的档位均未通过门禁，已逐级回滚到未裁剪产物：{}",
-            rolled_back.join(" → ")
-        ));
+    if let Some(note) = fallback_note(context.profile_requested, &rolled_back, applied_profile) {
+        notes.push(note);
     }
     let mut report = ForbiddenReport {
         schema: "nuitka-rs.forbidden.report".to_string(),
@@ -958,6 +986,31 @@ mod tests {
         assert_eq!(default_profile(Goal::Size), Profile::Extreme);
         assert_eq!(default_profile(Goal::Speed), Profile::Aggressive);
         assert_eq!(default_profile(Goal::Balanced), Profile::Safe);
+    }
+
+    #[test]
+    fn user_pinned_import_flags_block_automatic_nofollow() {
+        assert!(user_pinned_imports(&["--follow-imports".to_string()]));
+        assert!(user_pinned_imports(&["--nofollow-import-to".to_string()]));
+        assert!(user_pinned_imports(&[
+            "--nofollow-import-to=foo.bar".to_string()
+        ]));
+        assert!(!user_pinned_imports(&[
+            "--follow-import-to=foo".to_string(),
+            "--nofollow-imports".to_string(),
+        ]));
+    }
+
+    #[test]
+    fn fallback_note_distinguishes_downgrade_from_full_rollback() {
+        let failed = vec!["extreme".to_string()];
+        let downgraded = fallback_note(Profile::Extreme, &failed, Some(Profile::Aggressive))
+            .expect("降级说明");
+        assert!(downgraded.contains("已降级到 aggressive 档"), "{downgraded}");
+        assert!(!downgraded.contains("未裁剪产物"), "{downgraded}");
+        let rolled_back = fallback_note(Profile::Extreme, &failed, None).expect("回滚说明");
+        assert!(rolled_back.contains("未裁剪产物"), "{rolled_back}");
+        assert!(fallback_note(Profile::Extreme, &[], Some(Profile::Extreme)).is_none());
     }
 
     /// 手动验收：先正常构建一个 standalone 产物，再设置

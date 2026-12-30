@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   captureGraphModel, composeForm, createModel, restoreModelGraph, restoreModelOrder,
-  applyFormToModel,
+  applyFormToModel, applyExtraText, applyFormChanges, activateOption, removeOption,
 } from '../src/ui/web/js/graph-model.js';
 
 test('saved graph order restores known blocks and ignores stale or duplicate ids', () => {
@@ -95,4 +95,105 @@ test('a v2 standard-mode save with no blocks does not resurrect removed graph-on
   restoreModelGraph(model, catalog, { order: ['onefile', 'console-force', 'icon', 'raw:--noinclude-dlls'], blocks: [], legacy: false });
   assert.deepEqual(model.order, ['onefile', 'console-force']);
   assert.equal(model.selected.has('raw:--noinclude-dlls'), false);
+});
+
+test('applyExtraText removes extra blocks that disappeared from the text', () => {
+  const catalog = replayCatalog();
+  const model = createModel({});
+  applyExtraText(model, catalog, '--follow-stdlib --noinclude-dlls=pkg/mod');
+  assert.equal(model.selected.has('raw:--follow-stdlib'), true);
+  assert.equal(model.selected.has('raw:--noinclude-dlls'), true);
+
+  applyExtraText(model, catalog, '--follow-stdlib');
+  assert.equal(model.selected.has('raw:--follow-stdlib'), true);
+  assert.equal(model.selected.has('raw:--noinclude-dlls'), false);
+  assert.equal(model.order.includes('raw:--noinclude-dlls'), false);
+});
+
+function formCatalog() {
+  const options = [
+    { id: 'onefile', flag: '--onefile', bindKind: 'mode', valueKind: 'none', fixedValue: 'onefile', group: 'mode', always: true, available: true },
+    { id: 'icon', flag: '--windows-icon-from-ico', bindKind: 'form', valueKind: 'path', field: 'icon', available: true },
+    { id: 'progress', flag: '--show-progress', bindKind: 'form', valueKind: 'switch', field: 'progress', available: true },
+    { id: 'raw:--quiet', flag: '--quiet', bindKind: 'extra', valueKind: 'switch', available: true },
+  ];
+  const byId = new Map(options.map((option) => [option.id, option]));
+  const byFlag = new Map();
+  for (const option of options) {
+    const list = byFlag.get(option.flag) || [];
+    list.push(option);
+    byFlag.set(option.flag, list);
+  }
+  return { options, byId, byFlag };
+}
+
+test('closing settings only applies changed fields and keeps graph-only blocks and order', () => {
+  const catalog = formCatalog();
+  const model = createModel({});
+  applyFormToModel(model, { mode: 'onefile', icon: '', progress: false, extra: '--quiet' }, catalog);
+  // 图形模式里新建了一个还没填路径的图标积木；标准表单表达不了这个空值。
+  model.selected.set('icon', '');
+  model.order = ['icon', 'onefile', 'raw:--quiet'];
+
+  assert.deepEqual(
+    applyFormChanges(model, { mode: 'onefile', icon: '', progress: true, extra: '--quiet' }, catalog),
+    ['progress'],
+  );
+  assert.equal(model.selected.get('icon'), '');
+  assert.equal(model.selected.get('progress'), true);
+  assert.deepEqual(model.order.slice(0, 3), ['icon', 'onefile', 'raw:--quiet']);
+
+  applyFormChanges(model, { mode: 'onefile', icon: 'app.ico', progress: true, extra: '' }, catalog);
+  assert.equal(model.selected.get('icon'), 'app.ico');
+  assert.equal(model.selected.has('raw:--quiet'), false);
+  assert.equal(model.selected.has('progress'), true);
+  assert.equal(model.selected.has('icon'), true);
+});
+
+function dependencyCatalog() {
+  const options = [
+    { id: 'onefile', flag: '--onefile', bindKind: 'mode', valueKind: 'none', fixedValue: 'onefile', group: 'mode', always: true, available: true, conflicts: ['standalone'] },
+    { id: 'standalone', flag: '--standalone', bindKind: 'mode', valueKind: 'none', fixedValue: 'standalone', group: 'mode', available: true, conflicts: ['onefile'] },
+    { id: 'console-force', flag: '--windows-console-mode=force', bindKind: 'form', valueKind: 'none', fixedValue: 'force', field: 'console', group: 'console', available: true, conflicts: ['console-disable'] },
+    { id: 'console-disable', flag: '--windows-console-mode=disable', bindKind: 'form', valueKind: 'none', fixedValue: 'disable', field: 'console', group: 'console', available: true, conflicts: ['console-force'] },
+    { id: 'needs-force', flag: '--needs-force', bindKind: 'extra', valueKind: 'switch', available: true, requires: ['console-force'] },
+    { id: 'needs-chain', flag: '--needs-chain', bindKind: 'extra', valueKind: 'switch', available: true, requires: ['needs-force'] },
+  ];
+  const byId = new Map(options.map((option) => [option.id, option]));
+  const byFlag = new Map();
+  for (const option of options) {
+    const list = byFlag.get(option.flag) || [];
+    list.push(option);
+    byFlag.set(option.flag, list);
+  }
+  return { options, byId, byFlag };
+}
+
+test('switching a group removes dependent blocks transitively', () => {
+  const catalog = dependencyCatalog();
+  const model = createModel({});
+  applyFormToModel(model, { mode: 'onefile', console: 'force' }, catalog);
+  assert.equal(activateOption(model, catalog, 'needs-force').ok, true);
+  assert.equal(activateOption(model, catalog, 'needs-chain').ok, true);
+
+  const switched = activateOption(model, catalog, 'console-disable');
+  assert.equal(switched.ok, true);
+  assert.equal(model.selected.has('console-disable'), true);
+  assert.equal(model.selected.has('console-force'), false);
+  assert.equal(model.selected.has('needs-force'), false);
+  assert.equal(model.selected.has('needs-chain'), false);
+  assert.ok(switched.removed.includes('needs-chain'));
+});
+
+test('removing a base block removes a whole dependency chain', () => {
+  const catalog = dependencyCatalog();
+  const model = createModel({});
+  applyFormToModel(model, { mode: 'onefile', console: 'force' }, catalog);
+  assert.equal(activateOption(model, catalog, 'needs-force').ok, true);
+  assert.equal(activateOption(model, catalog, 'needs-chain').ok, true);
+
+  const removed = removeOption(model, catalog, 'console-force');
+  assert.equal(removed.ok, true);
+  assert.equal(model.selected.has('needs-force'), false);
+  assert.equal(model.selected.has('needs-chain'), false);
 });

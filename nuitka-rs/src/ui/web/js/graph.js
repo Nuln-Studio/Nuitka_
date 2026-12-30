@@ -19,7 +19,7 @@ import {
   DEFAULT_FORM, createModel, applyFormToModel, applyExtraText, composeForm,
   buildRequest, blockedInfo, activateOption, removeOption, clearOptional, selectedIds,
   setOptionSelected, validateModel, findConflictsForSelection, restoreModelGraph,
-  captureGraphModel,
+  restoreModelOrder, applyFormChanges, captureGraphModel,
 } from './graph-model.js';
 import { askBuildGoal, goalLabel } from './buildgoal.js';
 
@@ -357,7 +357,12 @@ async function prepareGraph(snapshot) {
   await ensureCatalog(false);
   state.model = createModel(form);
   applyFormToModel(state.model, form, state.catalog);
-  restoreModelGraph(state.model, state.catalog, savedGraph);
+  if (snapshot && snapshot.form) {
+    // 标准模式刚传来的表单是唯一事实来源；旧积木快照只沿用排列顺序，不能把值盖回去。
+    restoreModelOrder(state.model, savedGraph.order);
+  } else {
+    restoreModelGraph(state.model, state.catalog, savedGraph);
+  }
   rememberGraphState(captureGraphModel(state.model));
   state.issues = validateModel(state.model, state.catalog);
 
@@ -2111,7 +2116,7 @@ onProjectStatus(renderProjectStatus);
 // 面板在标准模式那套控件上改完参数后，把结果搬回积木模型。
 function applyFormSnapshot(form) {
   if (!form || !state.catalog) return;
-  applyFormToModel(state.model, form, state.catalog);
+  applyFormChanges(state.model, form, state.catalog);
   renderAll();
   queueFormSave();
 }
