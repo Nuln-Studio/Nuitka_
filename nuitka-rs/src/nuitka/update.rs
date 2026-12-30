@@ -413,7 +413,7 @@ mod tests {
     fn builtin_manifest_is_valid_and_sorted() {
         let parsed =
             parse_manifest(BUILTIN_MANIFEST, env!("CARGO_PKG_VERSION")).expect("内置版本清单应可解析");
-        assert_eq!(parsed.latest, "0.5.0-14-beta");
+        assert_eq!(parsed.latest, "0.5.0-15-beta");
         // 推荐的是最新已发布版本，不是源码里的自编译调试版。
         assert_eq!(parsed.recommended, "0.5.0-13-beta");
         assert!(parsed.releases.len() >= 10);
@@ -456,7 +456,12 @@ mod tests {
         assert_eq!(by_category("release-unpublished").len(), 2);
         assert_eq!(by_category("beta").len(), 1);
         assert_eq!(by_category("beta")[0].version, "0.5.0-13-beta");
-        assert_eq!(by_category("beta-debug").len(), 6);
+        assert_eq!(by_category("beta-debug").len(), 7);
+        assert!(
+            by_category("beta-debug")
+                .iter()
+                .any(|item| item.version == "0.5.0-15-beta")
+        );
         assert!(
             by_category("beta-debug")
                 .iter()
@@ -474,7 +479,7 @@ mod tests {
         let debug = parsed
             .releases
             .iter()
-            .find(|item| item.version == "0.5.0-14-beta")
+            .find(|item| item.version == "0.5.0-15-beta")
             .unwrap();
         assert!(debug.release.url.is_empty());
     }
@@ -499,7 +504,12 @@ mod tests {
                 .update_available
         );
         assert!(
-            !parse_manifest(BUILTIN_MANIFEST, "0.5.0-14-beta")
+            parse_manifest(BUILTIN_MANIFEST, "0.5.0-14-beta")
+                .unwrap()
+                .update_available
+        );
+        assert!(
+            !parse_manifest(BUILTIN_MANIFEST, "0.5.0-15-beta")
                 .unwrap()
                 .update_available
         );
@@ -665,8 +675,8 @@ mod tests {
         assert!(result.notice.contains("Gitee"));
         assert!(result.notice.contains("GitHub"));
         assert!(result.notice.contains("程序内置"));
-        assert_eq!(result.latest_version, "0.5.0-14-beta");
-        assert_eq!(result.releases.len(), 10);
+        assert_eq!(result.latest_version, "0.5.0-15-beta");
+        assert_eq!(result.releases.len(), 11);
     }
 
     #[test]

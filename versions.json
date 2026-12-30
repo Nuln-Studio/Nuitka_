@@ -1,13 +1,30 @@
 {
   "schema": 1,
-  "latest": "0.5.0-14-beta",
+  "latest": "0.5.0-15-beta",
   "recommended": "0.5.0-13-beta",
-  "recommendation": "推荐从 Releases 安装 0.5.0-13-beta（Beta 版）：这是目前最新公开发布的版本，带安装包可直接使用。0.5.0-14-beta 是目前源码里的 Beta 调试版（自编译），只建议开发者自行编译体验。",
+  "recommendation": "推荐从 Releases 安装 0.5.0-13-beta（Beta 版）：这是目前最新公开发布的版本，带安装包可直接使用。0.5.0-15-beta 是目前源码里的 Beta 调试版（自编译），只建议开发者自行编译体验。",
   "sources": {
     "github": "https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json",
     "gitee": "https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json"
   },
   "releases": [
+    {
+      "version": "0.5.0-15-beta",
+      "date": "2026-12-30",
+      "channel": "beta",
+      "category": "beta-debug",
+      "title": "关于页检查更新与版本分类",
+      "summary": "「检查更新」按钮可用：读取 versions.json 列出全部版本，按发布状态分类并给出推荐。",
+      "notes": [
+        "关于页「检查更新」可用：从 Gitee / GitHub raw 依次读取版本清单，读取失败自动回退程序内置清单",
+        "版本列表按 Release 已发布 / Release 未发布 / Beta 版 / Beta 调试版（自编译）分组，已发布版本排第一，最新的自编译版紧随其后",
+        "最新版字号放大并标出「最新版」，已发布版本显示 Release tag、发布日期、安装包名和发布页链接"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
     {
       "version": "0.5.0-14-beta",
       "date": "2026-12-30",
