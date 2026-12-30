@@ -54,6 +54,7 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Progress, not log spam**: during the build you get a progress ring plus stage text; errors surface in a dialog with the reason, and full output goes to `nuitka-rs.log` next to the executable
 - **Chinese-path rescue**: when a build fails and the script / output / temp path contains CJK, you can enable "retry in an all-ASCII workspace" in Settings (off by default, workspace cleaned up afterwards)
 - **People's Feedback**: standard and graph modes share the same full-page feedback view, which attaches a sanitised environment/log snapshot and submits it to the studio; entry lives in the workbench, graph Settings, and standard Settings
+- **Update check**: the About page button reads [versions.json](versions.json) from the repo root (Gitee / GitHub raw in order, falling back to the built-in copy); it lists every version grouped as Release published / Release unpublished / Beta / Beta debug (self-compiled), enlarges the latest one, and shows a recommendation with download links
 
 On first launch it runs an environment check and only lets you in if you pass:
 
@@ -204,7 +205,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 - After MSVC finishes installing, the app (sometimes the whole system) has to be restarted before the new toolset gets picked up — there's no automatic re-check
 - If your VS version is newer than Nuitka's known list, detection may fail; pin the version with the `NUITKA_RS_MSVC=14.50` environment variable
 - Block order in graph mode is editor state; switching to standard mode and back keeps the parameters but rebuilds their visual order from the form
-- In graph mode, preset management and config import/export still go through Complete Settings; the update-check button is a placeholder in both modes
+- In graph mode, preset management and config import/export still go through Complete Settings
 - Extreme mode is Beta: the four gates catch structural damage, but a pruned product that goes wrong usually fails without a clear error, and costs more to diagnose and reproduce than a regular build
 - Extreme mode's enablement lives in a local `forbidden.ack.json` (agreement version + confirmation time + body hash, never uploaded); when the agreement text changes the version is bumped and you are asked to confirm again
 - Turning extreme mode off does not roll back products that already exist — rebuild to get a regular product

@@ -259,10 +259,27 @@
             </div>
             <span class="grow"></span>
             <div class="about-update">
-              <button class="btn secondary small" id="checkUpdate" type="button" disabled title="更新检查暂不可用">检查更新</button>
-              <span class="about-hint">暂不可用</span>
+              <button class="btn secondary small" id="checkUpdate" type="button" title="从 Gitee / GitHub 读取版本清单"><svg class="ic"><use href="#ic-refresh"/></svg><span id="checkUpdateLabel">检查更新</span></button>
+              <span class="about-hint" id="checkUpdateHint">读取 Gitee / GitHub 上的版本清单</span>
             </div>
           </div>
+
+          <!-- 检查更新：点按钮后读取 versions.json，列出全部版本并给出推荐 -->
+          <section class="update-panel hidden" id="updatePanel" aria-live="polite">
+            <header class="update-head">
+              <div class="update-head-text">
+                <span class="about-key">版本列表</span>
+                <p class="update-status" id="updateStatus">正在读取版本清单…</p>
+              </div>
+              <span class="update-source" id="updateSource"></span>
+            </header>
+            <p class="update-notice hidden" id="updateNotice"></p>
+            <div class="update-recommend hidden" id="updateRecommend">
+              <span class="update-recommend-tag">推荐</span>
+              <p id="updateRecommendText"></p>
+            </div>
+            <div class="update-list" id="updateList"></div>
+          </section>
 
           <div class="about-block">
             <header class="about-head">

@@ -180,6 +180,304 @@ async function exportDiagnostics() {
   }
 }
 
+/* ---------------- 关于：检查更新 ---------------- */
+
+let updateResult = null;
+
+// 版本分类：已发布/未发布的 Release、已发布 Beta，以及源码里的 Beta 调试版（自编译）。
+const UPDATE_CATEGORIES = {
+  'release-published': {
+    label: 'Release 已发布',
+    hint: '已有正式版本号，且已经发布过 Release',
+    tag: '已发布',
+    tone: 'published',
+  },
+  'release-unpublished': {
+    label: 'Release 未发布',
+    hint: '已有正式版本号，但还没有发布 Release',
+    tag: '未发布',
+    tone: 'unpublished',
+  },
+  beta: {
+    label: 'Beta 版',
+    hint: '已经发布到 Releases 的 Beta 版本',
+    tag: '已发布',
+    tone: 'published',
+  },
+  'beta-debug': {
+    label: 'Beta 调试版（自编译）',
+    hint: '源码里的 Beta 版本，没有发布 Release，需要自行编译',
+    tag: '自编译',
+    tone: 'debug',
+  },
+};
+
+function releaseCategory(release) {
+  const raw = String(release.category || '');
+  if (UPDATE_CATEGORIES[raw]) return raw;
+  // 旧清单没有 category 时按版本号和 Release 信息推断。
+  const isBeta = String(release.channel || '').toLowerCase() === 'beta'
+    || /-beta$/i.test(String(release.version || ''));
+  const info = release.release || {};
+  const published = !!(info.url || info.tag);
+  if (isBeta) return published ? 'beta' : 'beta-debug';
+  return published ? 'release-published' : 'release-unpublished';
+}
+
+function badge(text, kind) {
+  const element = document.createElement('span');
+  element.className = 'update-badge ' + kind;
+  element.textContent = text;
+  return element;
+}
+
+function renderUpdate(result) {
+  const panel = $('updatePanel');
+  if (!panel) return;
+  updateResult = result;
+  panel.classList.remove('hidden');
+
+  const current = String(result.current_version || '');
+  const latest = String(result.latest_version || '');
+  const recommended = String(result.recommended_version || latest);
+  const releases = Array.isArray(result.releases) ? result.releases : [];
+  const currentRelease = releases.find((item) => String(item.version) === current);
+  const currentMeta = currentRelease
+    ? UPDATE_CATEGORIES[releaseCategory(currentRelease)]
+    : null;
+
+  let status = '';
+  if (result.update_available) {
+    status = '发现新版本：当前 v' + current + '，最新 v' + latest + '，推荐升级到 v' + recommended + '。';
+  } else if (current === latest) {
+    status = '当前已是最新版本 v' + current
+      + (currentMeta ? ' · ' + currentMeta.label : '') + '。';
+  } else {
+    status = '当前版本 v' + current + ' 比清单里的最新版本 v' + latest + ' 还新，可能用的是开发版。';
+  }
+  if ($('updateStatus')) $('updateStatus').textContent = status;
+  if ($('updateSource')) {
+    $('updateSource').textContent = '来源：' + (result.source_label || '未知');
+  }
+
+  const notice = $('updateNotice');
+  if (notice) {
+    notice.textContent = result.notice || '';
+    notice.classList.toggle('hidden', !result.notice);
+  }
+
+  const recommend = $('updateRecommend');
+  if (recommend) {
+    const text = String(result.recommendation || '');
+    if (text) {
+      if ($('updateRecommendText')) $('updateRecommendText').textContent = text;
+      recommend.classList.remove('hidden');
+    } else {
+      recommend.classList.add('hidden');
+    }
+  }
+
+  const list = $('updateList');
+  if (!list) return;
+  list.replaceChildren();
+
+  if (!releases.length) {
+    const empty = document.createElement('p');
+    empty.className = 'update-empty';
+    empty.textContent = '版本清单里没有任何版本。';
+    list.appendChild(empty);
+    return;
+  }
+
+  // 后端已按版本号从新到旧排好；分组也按「组内最新版本」出现的先后排，最新版始终在最上面。
+  const groups = [];
+  const groupMap = new Map();
+  releases.forEach((release) => {
+    const category = releaseCategory(release);
+    let group = groupMap.get(category);
+    if (!group) {
+      group = { category, releases: [] };
+      groupMap.set(category, group);
+      groups.push(group);
+    }
+    group.releases.push(release);
+  });
+
+  groups.forEach((group) => {
+    const meta = UPDATE_CATEGORIES[group.category] || UPDATE_CATEGORIES['release-unpublished'];
+    const section = document.createElement('section');
+    section.className = 'update-group';
+    section.dataset.category = group.category;
+
+    const groupHead = document.createElement('header');
+    groupHead.className = 'update-group-head';
+    const groupTitle = document.createElement('h4');
+    groupTitle.className = 'update-group-title';
+    groupTitle.textContent = meta.label;
+    const groupCount = document.createElement('span');
+    groupCount.className = 'update-group-count';
+    groupCount.textContent = String(group.releases.length);
+    groupTitle.appendChild(groupCount);
+    groupHead.appendChild(groupTitle);
+    section.appendChild(groupHead);
+
+    const groupHint = document.createElement('p');
+    groupHint.className = 'update-group-hint';
+    groupHint.textContent = meta.hint;
+    section.appendChild(groupHint);
+
+    const items = document.createElement('div');
+    items.className = 'update-group-items';
+
+    group.releases.forEach((release) => {
+      const version = String(release.version || '未知');
+      const isLatest = version === latest;
+      const item = document.createElement('article');
+      item.className = 'update-item' + (isLatest ? ' is-latest' : '');
+
+      const head = document.createElement('header');
+      head.className = 'update-item-head';
+
+      const name = document.createElement('strong');
+      name.className = 'update-version';
+      name.textContent = 'v' + version;
+      head.appendChild(name);
+
+      if (isLatest) head.appendChild(badge('最新版', 'latest'));
+      if (version === recommended) head.appendChild(badge('推荐', 'recommended'));
+      if (version === current) head.appendChild(badge('当前版本', 'current'));
+      head.appendChild(badge(meta.tag, meta.tone));
+
+      if (release.date) {
+        const date = document.createElement('time');
+        date.className = 'update-date';
+        date.dateTime = String(release.date);
+        date.textContent = String(release.date);
+        head.appendChild(date);
+      }
+      item.appendChild(head);
+
+      if (release.title) {
+        const title = document.createElement('p');
+        title.className = 'update-title';
+        title.textContent = String(release.title);
+        item.appendChild(title);
+      }
+      if (release.summary) {
+        const summary = document.createElement('p');
+        summary.className = 'update-summary';
+        summary.textContent = String(release.summary);
+        item.appendChild(summary);
+      }
+
+      const info = release.release || {};
+      if (info.tag || info.publishedAt) {
+        const metaLine = document.createElement('p');
+        metaLine.className = 'update-release-meta';
+        const bits = [];
+        if (info.tag) bits.push('Release ' + info.tag);
+        if (info.publishedAt) bits.push(info.publishedAt + ' 发布');
+        metaLine.textContent = bits.join(' · ');
+        item.appendChild(metaLine);
+      }
+      if (info.asset) {
+        const asset = document.createElement('p');
+        asset.className = 'update-asset';
+        asset.textContent = '安装包：' + info.asset;
+        item.appendChild(asset);
+      }
+
+      if (Array.isArray(release.notes) && release.notes.length) {
+        const notes = document.createElement('ul');
+        notes.className = 'update-notes';
+        release.notes.forEach((note) => {
+          const li = document.createElement('li');
+          li.textContent = String(note);
+          notes.appendChild(li);
+        });
+        item.appendChild(notes);
+      }
+
+      const download = release.download || {};
+      const links = [];
+      if (info.url) links.push(['GitHub 发布页', info.url]);
+      else if (download.github) links.push(['GitHub Releases', download.github]);
+      if (info.gitee) links.push(['Gitee 发布页', info.gitee]);
+      else if (download.gitee) links.push(['Gitee 仓库', download.gitee]);
+      if (links.length) {
+        const row = document.createElement('div');
+        row.className = 'update-links';
+        links.forEach(([label, url]) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'link';
+          button.dataset.url = String(url);
+          button.textContent = label + ' ↗';
+          row.appendChild(button);
+        });
+        item.appendChild(row);
+      }
+
+      items.appendChild(item);
+    });
+
+    section.appendChild(items);
+    list.appendChild(section);
+  });
+}
+
+async function checkForUpdates() {
+  const button = $('checkUpdate');
+  const hint = $('checkUpdateHint');
+  const label = $('checkUpdateLabel');
+  const panel = $('updatePanel');
+  if (!button) return;
+  if (!bridge) {
+    if (panel) panel.classList.remove('hidden');
+    if ($('updateStatus')) $('updateStatus').textContent = '当前环境无法读取版本清单。';
+    return;
+  }
+
+  button.disabled = true;
+  button.classList.add('is-loading');
+  if (label) label.textContent = '读取中…';
+  if (hint) hint.textContent = '正在从 Gitee / GitHub 读取版本清单…';
+  if (panel) panel.classList.remove('hidden');
+  if ($('updateStatus')) $('updateStatus').textContent = '正在读取版本清单…';
+
+  try {
+    const result = await bridge.invoke('check_updates');
+    renderUpdate(result);
+    if (hint) {
+      hint.textContent = result.update_available
+        ? '发现新版本，推荐升级'
+        : '已读取到最新版本清单';
+    }
+  } catch (error) {
+    if (panel) panel.classList.remove('hidden');
+    if ($('updateStatus')) $('updateStatus').textContent = '读取版本清单失败：' + String(error);
+    if ($('updateSource')) $('updateSource').textContent = '';
+    if ($('updateNotice')) {
+      $('updateNotice').textContent = updateResult ? '下面是上一次读取到的版本清单。' : '';
+      $('updateNotice').classList.toggle('hidden', !updateResult);
+    }
+    if (hint) hint.textContent = '读取失败，可稍后再试';
+  } finally {
+    button.disabled = false;
+    button.classList.remove('is-loading');
+    if (label) label.textContent = '检查更新';
+  }
+}
+
+async function openUpdateLink(url) {
+  if (!bridge || !url) return;
+  try {
+    await bridge.invoke('open_url', { url });
+  } catch (error) {
+    if ($('updateStatus')) $('updateStatus').textContent = '打开下载链接失败：' + String(error);
+  }
+}
+
 /* ---------------- 事件 ---------------- */
 
 function bind() {
@@ -222,6 +520,15 @@ function bind() {
   }
   if ($('settingsEnvDetail')) $('settingsEnvDetail').addEventListener('click', toggleEnvironmentReport);
   if ($('settingsEnvDiag')) $('settingsEnvDiag').addEventListener('click', exportDiagnostics);
+
+  if ($('checkUpdate')) $('checkUpdate').addEventListener('click', checkForUpdates);
+  if ($('updateList')) {
+    $('updateList').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-url]');
+      if (!button) return;
+      openUpdateLink(button.dataset.url);
+    });
+  }
 
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !opened) return;

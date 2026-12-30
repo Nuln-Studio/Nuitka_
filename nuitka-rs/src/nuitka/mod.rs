@@ -26,6 +26,7 @@ pub(crate) mod scannuitka;
 pub(crate) mod selfcheck;
 pub(crate) mod settings;
 pub(crate) mod toolchain;
+pub(crate) mod update;
 pub(crate) mod extreme;
 
 use crate::error::PythonCandidate;

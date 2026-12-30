@@ -405,6 +405,14 @@ async fn scan_pythons() -> Result<Vec<PythonOption>, String> {
     .map_err(|error| error.to_string())
 }
 
+/// 检查更新：读取仓库根目录的 versions.json（Gitee → GitHub → 程序内置）。
+#[tauri::command]
+async fn check_updates() -> Result<nuitka::update::UpdateCheck, String> {
+    tauri::async_runtime::spawn_blocking(nuitka::update::check)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 /// 启动打包。缺库这件事不再靠静态检查预判（按名字猜容易猜错，代价是让人去装不存在的包），
 /// 而是由 `build::run` 在产物生成后试运行一次，真缺库了再顺着报错指回 Python 环境。
 #[derive(serde::Deserialize)]
@@ -769,6 +777,7 @@ pub fn run() {
             compression_ready,
             install_compression,
             scan_pythons,
+            check_updates,
             start_build,
             cancel_build,
             forbidden_state,
