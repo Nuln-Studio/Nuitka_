@@ -289,7 +289,7 @@ function renderUpdate(result) {
     return;
   }
 
-  // 后端已按版本号从新到旧排好；分组也按「组内最新版本」出现的先后排，最新版始终在最上面。
+  // 后端已按版本号从新到旧排好；分组顺序由下方决定：已发布推荐版本所在组第一，最新自编译版本所在组第二。
   const groups = [];
   const groupMap = new Map();
   releases.forEach((release) => {
@@ -342,9 +342,11 @@ function renderUpdate(result) {
 
     group.releases.forEach((release) => {
       const version = String(release.version || '未知');
-      const isLatest = version === latest;
+      // 高亮和放大只给推荐（已发布）版本，最新自编译版保持普通卡片。
+      const isFeatured = version === recommended;
+      const isLatestSource = version === latest;
       const item = document.createElement('article');
-      item.className = 'update-item' + (isLatest ? ' is-latest' : '');
+      item.className = 'update-item' + (isFeatured ? ' is-featured' : '');
 
       const head = document.createElement('header');
       head.className = 'update-item-head';
@@ -354,9 +356,10 @@ function renderUpdate(result) {
       name.textContent = 'v' + version;
       head.appendChild(name);
 
-      if (isLatest) head.appendChild(badge('最新版', 'latest'));
+      if (isFeatured) head.appendChild(badge('最新发布', 'latest'));
       if (version === recommended) head.appendChild(badge('推荐', 'recommended'));
       if (version === current) head.appendChild(badge('当前版本', 'current'));
+      if (isLatestSource && !isFeatured) head.appendChild(badge('最新源码', 'source'));
       head.appendChild(badge(meta.tag, meta.tone));
 
       if (release.date) {

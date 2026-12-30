@@ -707,8 +707,8 @@
   background: var(--surface-2);
 }
 
-/* 最新版给更大的字号和强调边框，一眼能认出来 */
-.update-item.is-latest {
+/* 最新已发布版本给更大的字号和强调边框，一眼能认出来 */
+.update-item.is-featured {
   border-color: var(--accent-line);
   background: linear-gradient(180deg, rgba(46, 91, 132, 0.06), rgba(46, 91, 132, 0.02));
   box-shadow: inset 3px 0 0 var(--accent);
@@ -729,7 +729,7 @@
   color: var(--ink-2);
 }
 
-.update-item.is-latest .update-version {
+.update-item.is-featured .update-version {
   font-size: 21px;
   line-height: 26px;
   font-weight: 750;
@@ -786,6 +786,12 @@
   color: var(--warn);
 }
 
+.update-badge.source {
+  border-color: var(--line-2);
+  background: var(--surface);
+  color: var(--ink-3);
+}
+
 .update-date {
   margin-left: auto;
   font-family: var(--font-mono);
@@ -802,7 +808,7 @@
   color: var(--ink);
 }
 
-.update-item.is-latest .update-title {
+.update-item.is-featured .update-title {
   font-size: 12.5px;
 }
 
