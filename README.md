@@ -186,6 +186,7 @@ nuitka-rs/
 | [docs/图形编程模式.md](docs/图形编程模式.md) | 图形编程模式：入口、拖拽与垃圾桶、参数文档、和标准模式的同步 |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | 极端模式：剥 / 关 / 删 / 压四类动作、目标与档位、四道门禁与回滚、报告与审计 |
 | [更新摘要.txt](更新摘要.txt) | 各版本更新摘要（最新条目 0.5.1-16） |
+| [versions.json](versions.json) | 版本清单：各版本分类、推荐与下载入口（程序内「检查更新」的数据源） |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | 反馈接收端：Pages Functions、KV、邮件通知与管理页 |
 | [docs/改进计划.md](docs/改进计划.md) | 待修 Bug、小功能清单与质量门 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 行为准则 |
@@ -196,6 +197,28 @@ nuitka-rs/
 - **失败自动降级**：MSVC 编译失败且本机有 Nuitka 缓存的 winlibs 时，自动换 `--mingw64` 重试一次。
 - **下载要校验**：优先比对上游的 sha256，没有就验证压缩包完整性；解压先落到 staging，确认有 `python.exe` 才改名成正式目录。
 - **同一时间只跑一个**：准备环境有目录锁，程序本身是单实例。
+
+## 版本清单与检查更新
+
+程序「关于」页的「检查更新」读取仓库根目录的 [versions.json](versions.json)，不内置离线副本：
+
+- Gitee raw：`https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json`
+- GitHub raw：`https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json`
+
+读取顺序为 Gitee → GitHub；两个来源都失败时，界面提示读取失败，并给出 GitHub Releases / Gitee 仓库入口。
+
+`versions.json` 顶层字段：`schema`（当前 1）、`latest`（最新源码版本）、`recommended`（推荐版本，通常是已发布的那个）、`recommendation`（推荐文案）、`sources`（两个 raw 链接）和 `releases`。每个版本用 `category` 分类：
+
+| category | 含义 |
+| --- | --- |
+| `release-published` | Release 已发布：正式版本号，且已经发布过 Release |
+| `release-unpublished` | Release 未发布：已有正式版本号，但还没有发布 Release |
+| `beta` | Beta 版：已经发布到 Releases 的 Beta 版本 |
+| `beta-debug` | Beta 调试版（自编译）：源码里的 Beta 版本，未发布 Release |
+
+已发布版本还要填 `release` 对象（`tag` / `url` / `asset` / `publishedAt`，Gitee 发布页可填 `gitee`）。后端按版本号从新到旧排序；界面把推荐（已发布）版本所在分组排第一，最新自编译版所在分组紧随其后，并只放大高亮最新已发布版本。
+
+发新版时：在 `releases` 顶部加一条、更新 `latest` / `recommended` / `recommendation`，然后推送到 Gitee 和 GitHub。raw 有缓存（Gitee 约 1 分钟、GitHub 最长约 5 分钟），刚推送完可能要等一会儿才会生效。
 
 ## 已知限制
 

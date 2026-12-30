@@ -74,6 +74,7 @@ One commit, one thing. Reformatting ten files while smuggling in a feature means
 - **Never put "please install Visual Studio" in the UI.** That's a product red line (planning doc, line 7): when something's missing, offer the installer in-app instead of sending people off to install things.
 - **Two compilers only: MSVC or Nuitka's bundled winlibs.** No third route (planning doc, line 8).
 - **Chinese first, English as `.Eng.md` siblings** (`README.Eng.md`, `CONTRIBUTING.Eng.md`). The two files link to each other at the top; changing one means changing the other.
+- **Version numbers and the manifest**: when bumping the source version, update `nuitka-rs/Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, the About page / wizard footer, `README*`, `更新摘要.txt`, and the repo-root `versions.json`; field and category documentation lives in README's "Version manifest and update check" section.
 - **UI changes cover the whole `src/ui/web` set** (`index.html`, `style.css`, `js/`, `views/`, `styles/`, `contrib/`), with before/after screenshots dropped into `docs/screenshots/`.
 
 ## Don't commit these

@@ -1,6 +1,6 @@
 # Nuitka++ 开发规划
 
-> 2026-12-16 按当前代码修订：版本 0.4.0-2（Beta），图形编程模式（M3 画布）已上线；`cargo test --lib` 192 passed / 5 ignored，`cargo clippy --all-targets -- -D warnings` 全绿。
+> 2026-12-30 按当前代码修订：版本 0.5.1-16（Beta），图形编程模式与极端模式均已上线，检查更新已接入；`cargo test --lib` 247 passed / 6 ignored，`cargo clippy --all-targets -- -D warnings` 全绿。
 
 ## 先说几条硬的
 
@@ -107,11 +107,13 @@ Rust 用管道接住 Nuitka 的输出，逐行推给前端，而不是等编译�
 做三件事，按 M5-1 → M5-3 → M5-2 的顺序落地
 
 
-### M5-1 检查更新
+### M5-1 检查更新 ✅ 已完成（0.5.0-15 起）
 
-- `--version --json` 已经有了，检查更新就是拿本机版本跟 Releases 最新 tag 比。
-- 界面那个禁用按钮接上：查 GitHub Releases API，有新版本就显示版本号 + Release 链接。**不做静默自动更新**——签名、回滚、半截升级变砖的成本太高，现阶段不碰。
-- CLI 侧对应 `--check-update`，`--json` 输出 `{current, latest, url, newer}`，与 `--help --json` 的 schema 保持同一套。
+- 仓库根目录维护 `versions.json`（Gitee / GitHub 的 raw 链接同源），记录全部版本的简介、发布状态分类与推荐版本。
+- 关于页按钮调用 `check_updates`：依次读取 Gitee → GitHub 的 raw 清单；两个来源都失败时提示读取失败并给出 GitHub Releases / Gitee 仓库入口，**不内置离线清单**。
+- 版本分四类：Release 已发布 / Release 未发布 / Beta 版 / Beta 调试版（自编译）；已发布版本分组排第一，最新的自编译版紧随其后；只高亮最新已发布版本。成功读取后若本机版本落后，会提示可升级到的推荐版本。
+- **不做静默自动更新**——签名、回滚、半截升级变砖的成本太高，现阶段不碰。
+- CLI 侧 `--check-update` 尚未实现，后续可沿用 `--json` 输出 `{current, latest, url, newer}`，与 `--help --json` 的 schema 保持同一套。
 
 ### M5-2 安装器（自己做）
 
@@ -160,11 +162,11 @@ Rust 用管道接住 Nuitka 的输出，逐行推给前端，而不是等编译�
 - **中文路径策略拍板**：保持「默认关闭的失败救援」，还是改成始终生效
 - **M3 剩余**：模板入口进图形模式、部分尚未专属建模的参数值、积木顺序持久化
 - **设置页「命令行入口」开关**：配合 M5-1，否则「不再提示」是单向门
-- **M5**：首次启动询问 PATH → 检查更新 → 安装器（见上一节）
+- **M5**：首次启动询问 PATH → 安装器（检查更新已在 0.5.0-15 接入，见上一节）
 - **文档对账**：`docs/CLI.md`、`docs/CLI详细上手说明.md` 仍是手抄副本，缺 `--install`、缺退出码 13 与 30–37、缺 `--path`、缺各命令的 `--json` 形状。建议改成由 `--help --json` 生成，别再手工同步。
 - **`--events` / `--cancel-file`**：引擎欠账，不排期。等 Skill 侧撞墙（编译超 bash 工具时限、或用户要中途取消）再补，改动在 `build.rs` 的调度
 - **M6**：DSH 接入，形态已定 **Skill**（`.dsh/skills/nuitka-pp/SKILL.md`）；插件不做，只留回访条件（见上文）
 
 ---
 
-本文档 2026-12-16 按现状修订（0.4.0-2 Beta，图形编程模式上线），原稿由 蓝色大肥鱼（DeepSeek） 整理生成。
+本文档 2026-12-30 按现状修订（0.5.1-16 Beta，检查更新已接入），原稿由 蓝色大肥鱼（DeepSeek） 整理生成。

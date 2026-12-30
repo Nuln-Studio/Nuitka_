@@ -188,6 +188,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | Extreme mode (Chinese): the four action classes, goals and profiles, the four gates and rollback, reporting and auditing |
 | [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.1-16) |
+| [versions.json](versions.json) | Version manifest: per-version categories, recommendation and download links (the data source for the in-app update check) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
 | [CODE_OF_CONDUCT.Eng.md](CODE_OF_CONDUCT.Eng.md) | Code of conduct |
@@ -198,6 +199,28 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 - **Automatic fallback on failure**: if an MSVC build fails and Nuitka's cached winlibs is present locally, it automatically retries once with `--mingw64`.
 - **Downloads are verified**: prefer checking the upstream sha256; if unavailable, validate the archive integrity. Extraction lands in a staging directory first, and only after `python.exe` is confirmed does it get renamed to the final directory.
 - **One task at a time**: environment setup uses a directory lock, and the app itself is single-instance.
+
+## Version manifest and update check
+
+The About page's "Check for updates" button reads [versions.json](versions.json) from the repo root; no offline copy is bundled:
+
+- Gitee raw: `https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json`
+- GitHub raw: `https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json`
+
+It reads Gitee first, then GitHub. If both sources fail, the UI reports the failure and offers GitHub Releases / Gitee repository links.
+
+Top-level fields: `schema` (currently 1), `latest` (latest source version), `recommended` (usually the latest published release), `recommendation` (recommendation copy), `sources` (the two raw URLs), and `releases`. Each release carries a `category`:
+
+| category | meaning |
+| --- | --- |
+| `release-published` | Release published: a formal version number that has a Release |
+| `release-unpublished` | Release unpublished: a formal version number with no Release yet |
+| `beta` | Beta release: a Beta version published to Releases |
+| `beta-debug` | Beta debug (self-compiled): a Beta version in the source tree, not published as a Release |
+
+Published entries also carry a `release` object (`tag` / `url` / `asset` / `publishedAt`, plus optional `gitee`). The backend sorts releases by semantic version, newest first. The UI puts the recommended (published) group first, the latest self-compiled group right after it, and only enlarges/highlights the latest published version.
+
+To ship a new version: add an entry at the top of `releases`, update `latest` / `recommended` / `recommendation`, then push to both Gitee and GitHub. Raw responses are cached (about a minute on Gitee, up to about five minutes on GitHub), so a freshly pushed change may take a moment to show up.
 
 ## Known limitations
 

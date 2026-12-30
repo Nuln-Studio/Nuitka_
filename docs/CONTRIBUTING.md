@@ -97,6 +97,8 @@ scope 常用值：`bootstrap`、`toolchain`、`scanmsvc`、`scangcc`、`scannuit
 
 * **中文为主，英文同名加 `.Eng.md`**（`README.Eng.md`、`CONTRIBUTING.Eng.md`）。两个文件顶部要互相链接，改一个必须改另一个。
 
+* **版本号与版本清单**：升源码版本时同步 `nuitka-rs/Cargo.toml`、`Cargo.lock`、`tauri.conf.json`、关于页 / 向导页脚、`README*`、`更新摘要.txt` 和仓库根目录的 `versions.json`；版本清单的字段与分类见 README「版本清单与检查更新」。
+
 * 界面改动请同时改 `src/ui/web` 那一套（`index.html`、`style.css`、`js/`、`views/`、`styles/`、`contrib/`），并附前后截图到 `docs/screenshots/`。
 
 ## 不要提交的文件
