@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "latest": "0.5.0-14-beta",
-  "recommended": "0.5.0-14-beta",
-  "recommendation": "推荐使用 0.5.0-14-beta（Beta）：图形编程模式与极端模式均已可用，下载链路更稳、参数详情更完整。还在用旧版的话，直接下载最新版覆盖安装即可，不需要重装环境。",
+  "recommended": "0.5.0-13-beta",
+  "recommendation": "推荐从 Releases 安装 0.5.0-13-beta（Beta 版）：这是目前最新公开发布的版本，带安装包可直接使用。0.5.0-14-beta 是目前源码里的 Beta 调试版（自编译），只建议开发者自行编译体验。",
   "sources": {
     "github": "https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json",
     "gitee": "https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json"
@@ -12,6 +12,7 @@
       "version": "0.5.0-14-beta",
       "date": "2026-12-30",
       "channel": "beta",
+      "category": "beta-debug",
       "title": "图形模式参数元信息与搭建区提示",
       "summary": "右键积木的参数详情新增元信息块，搭建区底部提示改写为完整说明。",
       "notes": [
@@ -27,6 +28,13 @@
       "version": "0.5.0-13-beta",
       "date": "2026-12-26",
       "channel": "beta",
+      "category": "beta",
+      "release": {
+        "tag": "v0.5.0-13-beta",
+        "url": "https://github.com/Nuln-Studio/Nuitka_/releases/tag/v0.5.0-13-beta",
+        "asset": "Nuitka++-Setup-0.5.0-13-beta.exe",
+        "publishedAt": "2026-12-26"
+      },
       "title": "下载链路加固与新应用图标",
       "summary": "curl 固定走系统绝对路径，启动失败自动重试；关于页与安装器换上新图标。",
       "notes": [
@@ -43,6 +51,7 @@
       "version": "0.5.0-12-beta",
       "date": "2026-12-25",
       "channel": "beta",
+      "category": "beta-debug",
       "title": "极端模式上线，设置页与反馈页统一",
       "summary": "极端模式接上裁剪内核与四道门禁，标准与图形模式共用设置页和反馈整页。",
       "notes": [
@@ -59,6 +68,7 @@
       "version": "0.4.5-11-beta",
       "date": "2026-12-23",
       "channel": "beta",
+      "category": "beta-debug",
       "title": "打包缓存与自检链路修复",
       "summary": "修复打包被 Nuitka 缓存层与自检链路漏判的问题，加入吉祥物小N。",
       "notes": [
@@ -74,6 +84,7 @@
       "version": "0.4.0-5-beta",
       "date": "2026-12-19",
       "channel": "beta",
+      "category": "beta-debug",
       "title": "命令语法选择与实时保存修复",
       "summary": "复制命令可选原生 Nuitka 或 Nuitka++ 语法，修复退出时丢失空参数积木。",
       "notes": [
@@ -90,6 +101,7 @@
       "version": "0.4.0-2-beta",
       "date": "2026-12-16",
       "channel": "beta",
+      "category": "beta-debug",
       "title": "官网文档打开修复与文档更新",
       "summary": "修复官网文档链接打不开的问题，补全图形编程模式与界面截图文档。",
       "notes": [
@@ -105,6 +117,7 @@
       "version": "0.4.0-1-beta",
       "date": "2026-12-16",
       "channel": "beta",
+      "category": "beta-debug",
       "title": "图形编程模式上线",
       "summary": "积木式图形编程模式正式上线，Tauri 界面拆分为多文件，操作更顺滑。",
       "notes": [
@@ -120,6 +133,7 @@
       "version": "0.3.5",
       "date": "2026-11-29",
       "channel": "stable",
+      "category": "release-unpublished",
       "title": "人民的意见反馈页",
       "summary": "新增桌面反馈页与接收端，配置可提交到云端并邮件通知。",
       "notes": [
@@ -135,6 +149,7 @@
       "version": "0.2.0",
       "date": "2026-11-18",
       "channel": "stable",
+      "category": "release-unpublished",
       "title": "Python 版本选择与设置界面",
       "summary": "支持选择 Python 版本并自动推荐匹配的编译器，新增设置界面与自动保存上次配置。",
       "notes": [
@@ -151,6 +166,13 @@
       "version": "0.1.0",
       "date": "2026-11-08",
       "channel": "stable",
+      "category": "release-published",
+      "release": {
+        "tag": "v0.1.0-beta",
+        "url": "https://github.com/Nuln-Studio/Nuitka_/releases/tag/v0.1.0-beta",
+        "asset": "nuitka-rs_v0.1.0-beta.zip",
+        "publishedAt": "2026-11-15"
+      },
       "title": "环境探测的第一个可用版本",
       "summary": "环境探测组件与 Tauri 外壳跑通，能检测本机 Python、Nuitka 与编译器。",
       "notes": [
