@@ -409,7 +409,7 @@
   font-size: 10px;
   color: var(--ink-3);
 }
-.graph-canvas-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-canvas-note { min-width: 0; flex: 1 1 auto; overflow: hidden; line-height: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .graph-canvas-foot-actions { flex: none; display: flex; align-items: center; gap: 9px; }
 
 .graph-trash {
@@ -828,6 +828,21 @@ body.is-block-dragging .graph-trash.is-forbidden { cursor: not-allowed !importan
 .graph-docs-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 18px; }
 .graph-docs-category { margin: 0 0 8px; font-size: 10px; color: var(--ink-3); }
 .graph-docs-desc { margin: 0 0 14px; color: var(--ink); font-size: 12.5px; line-height: 20px; white-space: pre-wrap; }
+.graph-docs-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 14px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+.graph-docs-meta dt { color: var(--ink-3); white-space: nowrap; }
+.graph-docs-meta dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.graph-docs-meta code { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink); }
 .graph-docs-section { margin-top: 16px; }
 .graph-docs-section h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 7px; font-size: 11.5px; color: var(--ink-2); }
 .graph-docs-section h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }

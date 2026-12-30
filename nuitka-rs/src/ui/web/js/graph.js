@@ -927,6 +927,34 @@ function openDocs(optionId) {
   $('graphDocsCategory').textContent = (option.category || '未分类')
     + ' · ' + (option.available === false ? '当前 Nuitka 版本不支持' : '内置目录 / 本机 help 合并');
   $('graphDocsDesc').textContent = option.desc || '（内置目录没有收录这段说明）';
+  const metaRows = [];
+  const kindLabels = {
+    none: '无值，只写开关本身',
+    switch: '勾选后原样写进命令',
+    choice: '在几个固定取值里选一个',
+    text: '带一个文本值',
+    path: '带一个路径',
+    number: '带一个数字',
+    list: '可重复出现，写多组值',
+  };
+  const bindLabels = {
+    mode: '切换类积木，与另一块互斥',
+    form: '绑到标准模式的表单字段',
+    extra: '写入附加参数区',
+  };
+  metaRows.push(['取值形式', kindLabels[option.valueKind] || '按 Nuitka 的取值约定填写', false]);
+  metaRows.push(['命令里写成', option.flag || option.helpFlag || '—', true]);
+  metaRows.push(['写入位置', bindLabels[option.bindKind] || '按内置目录的默认方式', false]);
+  metaRows.push(['是否必选', option.fixed ? '必选，不能移除' : '可选，随时能加或拿掉', false]);
+  if (option.defaultValue) metaRows.push(['默认值', option.defaultValue, true]);
+  metaRows.push(['来源', option.source === 'help'
+    ? '本机 --help 补全（中文名与说明来自内置目录）'
+    : '内置目录（已和标准模式的表单打通）', false]);
+  if (option.aliases && option.aliases.length) metaRows.push(['别名', option.aliases.join('  '), true]);
+  if (option.categoryRaw) metaRows.push(['Nuitka 原分类', option.categoryRaw, false]);
+  metaRows.push(['当前状态', state.model.selected.has(option.id) ? '已放进搭建区' : '还没放进搭建区', false]);
+  $('graphDocsMeta').innerHTML = metaRows.map(([label, value, mono]) => '<dt>' + escapeHtml(label) + '</dt><dd>'
+    + (mono ? '<code>' + escapeHtml(value) + '</code>' : escapeHtml(value)) + '</dd>').join('');
   $('graphDocsHelp').textContent = option.helpText
     || (option.source === 'builtin' && option.always
       ? '这是旧式写法，本机 Nuitka 的 --help 不再单独列出；Nuitka++ 会按标准模式的方式继续传入。'
