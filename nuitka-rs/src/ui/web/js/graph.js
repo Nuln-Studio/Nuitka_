@@ -2138,6 +2138,24 @@ function applyFormSnapshot(form) {
 async function refreshPrefs() {
   const config = await readConfigSafe();
   if (config) state.prefs = prefsFromSettings(config.settings);
+  // 设置页可以改 Python / 编译器。共享面板里改完，图形模式这边必须重新读环境状态，
+  // 否则界面显示和实际 start_build 仍按旧解释器、旧编译器走。
+  const pythonBefore = state.env.pythonPath;
+  const envBefore = [state.env.pythonPath, state.env.python, state.env.nuitka, state.env.compiler, state.env.compilerKind].join('|');
+  await loadEnvStatus();
+  const envAfter = [state.env.pythonPath, state.env.python, state.env.nuitka, state.env.compiler, state.env.compilerKind].join('|');
+  if (envBefore !== envAfter) {
+    // 命令里带解释器路径和编译器参数，环境变了同样意味着旧命令已过期。
+    state.revision += 1;
+    state.previewDirty = true;
+  }
+  if (pythonBefore !== state.env.pythonPath && state.catalog) {
+    try {
+      await ensureCatalog(false);
+    } catch (error) {
+      state.catalogError = String(error && error.message ? error.message : error);
+    }
+  }
   renderAll();
 }
 
