@@ -19,7 +19,7 @@ import {
   DEFAULT_FORM, createModel, applyFormToModel, applyExtraText, composeForm,
   buildRequest, blockedInfo, activateOption, removeOption, clearOptional, selectedIds,
   setOptionSelected, validateModel, findConflictsForSelection, restoreModelGraph,
-  restoreModelOrder, applyFormChanges, captureGraphModel,
+  restoreModelOrder, applyFormChanges, captureGraphModel, normalizeNumberValue,
 } from './graph-model.js';
 import { askBuildGoal, goalLabel } from './buildgoal.js';
 
@@ -1666,6 +1666,12 @@ function bindEvents() {
     let value = input.value;
     if (option.valueKind === 'list') {
       value = input.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    } else if (option.valueKind === 'number') {
+      value = normalizeNumberValue(input.value);
+      // 超过 128、负数、小数都按实际会写进命令的值归一化，输入框也跟着改，
+      // 避免界面显示 999、命令里却是 128。空值保持为空，不能用默认值补回来。
+      const text = value === '' ? '' : String(value);
+      if (input.value !== text) input.value = text;
     }
     state.model.selected.set(id, value);
     markDirty();
@@ -2115,10 +2121,17 @@ onProjectStatus(renderProjectStatus);
 
 // 面板在标准模式那套控件上改完参数后，把结果搬回积木模型。
 function applyFormSnapshot(form) {
-  if (!form || !state.catalog) return;
-  applyFormChanges(state.model, form, state.catalog);
+  if (!form || !state.catalog) return false;
+  const changed = applyFormChanges(state.model, form, state.catalog);
+  // 设置里改了参数后，之前生成的命令（以及可复制状态）都过期了。
+  // 不在这里标脏，关掉设置后画面仍会显示“已与当前积木同步”，复制到的还是旧命令。
+  if (changed.length) {
+    state.revision += 1;
+    state.previewDirty = true;
+  }
   renderAll();
   queueFormSave();
+  return true;
 }
 
 // 面板改的是 settings.json 里的偏好（积木显示方式、小N、预设开关……），重新读一遍。

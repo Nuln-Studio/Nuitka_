@@ -98,6 +98,9 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
   let pythonResolve = null;
   // 从模式选择直接进图形模式时，标准页还没初始化；第一次切回标准再补一次。
   let standardBooted = false;
+  // 共享设置面板是从图形模式打开的：此时面板里的改动属于图形工程，
+  // 不能再按“标准模式编辑”去写盘（那会清掉图形专有积木）。
+  let graphSettingsOpen = false;
 
   /* ---------------- 通用 ---------------- */
 
@@ -1041,6 +1044,13 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
 
   function projectChanged(options) {
     if (!bridge) return;
+    if (graphSettingsOpen) {
+      const graph = window.NuitkaGraph;
+      if (graph && typeof graph.applyFormSnapshot === 'function') {
+        // 立刻把面板里的改动送回积木模型并走图形保存，窗口在面板还开着时关闭也不丢数据。
+        if (graph.applyFormSnapshot(formOf()) !== false) return;
+      }
+    }
     saveStandardProject(formOf(), options);
   }
 
@@ -2461,6 +2471,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
   // 图形模式打开共享设置面板前，先把这套状态准备好（不切界面，也不动当前页）
   async function prepareForSettings(form) {
     if (!bridge) return;
+    graphSettingsOpen = !!form;
     if (!standardBooted) {
       standardBooted = true;
       await loadConfig();
@@ -2476,11 +2487,11 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
   }
 
   // 共享面板里的「附加参数」写回来
-  function setExtra(text) {
+  function setExtra(text, options) {
     state.extra = text;
     if ($('extraArgs')) $('extraArgs').value = text;
     update();
-    projectChanged();
+    projectChanged(options);
   }
 
   window.__nuitkaStandard = {
@@ -2495,6 +2506,9 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
     refreshPrefs: refreshPrefsFromDisk,
     refreshEnv: loadEnv,
     prepareForSettings: prepareForSettings,
+    endGraphSettings: function () {
+      graphSettingsOpen = false;
+    },
     setExtra: setExtra,
     getState: function () {
       return state;

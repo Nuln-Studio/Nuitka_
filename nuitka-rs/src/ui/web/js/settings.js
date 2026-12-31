@@ -52,7 +52,11 @@ export function close() {
   }
   opened = false;
   showLayer($('settingsLayer'), false);
-  if (origin !== 'graph') return;
+  if (origin !== 'graph') {
+    const api = standardApi();
+    if (api && typeof api.endGraphSettings === 'function') api.endGraphSettings();
+    return;
+  }
 
   // 图形模式的参数在 panel 里被改过：把标准模式那份状态搬回积木模型。
   const api = standardApi();
@@ -65,6 +69,8 @@ export function close() {
       graph.refreshPrefs();
     }
   }
+  const apiAfter = standardApi();
+  if (apiAfter && typeof apiAfter.endGraphSettings === 'function') apiAfter.endGraphSettings();
 }
 
 export function isOpen() {
@@ -115,7 +121,12 @@ function saveRawExtra() {
     if (graph && typeof graph.setExtra === 'function') graph.setExtra(text);
   }
   const api = standardApi();
-  if (api && typeof api.setExtra === 'function') api.setExtra(text);
+  // 图形模式下这次保存已经由 graph.setExtra 交过完整积木快照了。
+  // 标准控制器只是同步内存里的 extra 和设置面板输入框，不能再用“标准表单保存”
+  // 把工程里的图形专有积木（空路径、空附加参数等）清空，否则此时关闭窗口会丢块。
+  if (api && typeof api.setExtra === 'function') {
+    api.setExtra(text, origin === 'graph' ? { preserveGraph: true } : undefined);
+  }
   if ($('settingsRawState')) {
     $('settingsRawState').textContent = origin === 'graph'
       ? '已写入积木参数'
