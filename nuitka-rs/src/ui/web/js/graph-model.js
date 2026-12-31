@@ -62,6 +62,14 @@ function textArray(value) {
   return value.map((item) => String(item)).filter((item) => item.trim() !== '');
 }
 
+/** 数值积木统一存成 '' 或 1..128 的整数；空值表示“选中了但还没填”。 */
+export function normalizeNumberValue(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return '';
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return '';
+  return Math.min(128, Math.floor(number));
+}
+
 export function normalizeForm(raw) {
   const form = { ...DEFAULT_FORM };
   const input = raw && typeof raw === 'object' ? raw : {};
@@ -113,7 +121,9 @@ function defaultActivationValue(option, model) {
     case 'list':
       return Array.isArray(option.defaultValue) ? option.defaultValue.slice() : [];
     case 'number':
-      return option.defaultValue || '4';
+      return normalizeNumberValue(option.defaultValue === undefined || option.defaultValue === ''
+        ? '4'
+        : option.defaultValue);
     case 'choice':
       return option.defaultValue || (option.choices && option.choices[0]) || '';
     case 'text':
@@ -159,7 +169,8 @@ function valueFromForm(option, form) {
     }
     case 'number': {
       const number = Number(raw);
-      return { active: Number.isFinite(number) && number > 0, value: Number.isFinite(number) && number > 0 ? number : 0 };
+      const normalized = normalizeNumberValue(raw);
+      return { active: normalized !== '', value: normalized === '' ? 0 : normalized };
     }
     case 'choice':
       return { active: raw === 'yes' || raw === 'no', value: raw || '' };
@@ -206,8 +217,10 @@ function setParsedValue(model, catalog, option, value) {
       if (text !== '' && !list.includes(text)) list.push(text);
     }
     model.selected.set(option.id, list);
-  } else if (option.valueKind === 'switch' || option.bindKind === 'mode') {
+  } else if (option.valueKind === 'switch' || option.valueKind === 'none' || option.bindKind === 'mode') {
     model.selected.set(option.id, true);
+  } else if (option.valueKind === 'number') {
+    model.selected.set(option.id, normalizeNumberValue(value));
   } else {
     model.selected.set(option.id, value);
   }
@@ -231,13 +244,16 @@ function setParsedValue(model, catalog, option, value) {
 
 function dropIncompatibleModes(model, catalog) {
   const mode = currentMode(model, catalog);
+  const incompatible = [];
   for (const id of [...model.order]) {
     const option = catalog.byId.get(id);
     if (option && option.requiresMode && option.requiresMode !== mode) {
-      model.selected.delete(id);
-      model.order = model.order.filter((item) => item !== id);
+      incompatible.push(id);
     }
   }
+  // 被模式淘汰的积木如果还有依赖它的积木，也要一并递归摘掉，
+  // 不能留下“必选条件已经不存在”的孤儿积木。
+  if (incompatible.length) removeWithDependents(model, catalog, incompatible);
 }
 
 function parseTokenList(model, catalog, tokens) {
@@ -349,13 +365,16 @@ function sameFormValue(left, right) {
  * 和搭建顺序不会因为一次无关的开关切换被清掉。
  */
 export function applyFormChanges(model, form, catalog) {
-  const previous = normalizeForm(model.form);
+  // model.form 是标准表单上一次同步过来的值，图形模式里的改值、删除积木不会回写它。
+  // 设置面板打开时看到的是 composeForm 的结果，所以比较基准也必须是当前积木快照；
+  // 否则“什么都没改就关掉设置”会被误判成表单变了，清空的路径甚至会被重新删掉。
+  const previous = normalizeForm(composeForm(model, catalog));
   const next = normalizeForm(form);
   const changed = new Set(
     Object.keys(DEFAULT_FORM).filter((key) => !sameFormValue(previous[key], next[key]))
   );
-  if (!changed.size) return [];
   model.form = next;
+  if (!changed.size) return [];
 
   for (const option of catalog.options) {
     if (option.bindKind === 'extra') continue;
@@ -411,10 +430,10 @@ export function composeForm(model, catalog) {
   form.degrade = model.form.degrade !== false;
   form.ascii_retry = model.form.ascii_retry === true;
   form.progress = false;
-  // 单文件/单目录在 Windows 上必须有 dependency walker（depends.exe），
-  // 拿不到它时 Nuitka 只会吐一句 FATAL 就退出。所以「允许自动下载组件」
-  // 必须跟标准模式一样默认开着，不能指望用户自己去积木列表里加那一块。
-  form.download = model.form.download !== false;
+  // 「允许自动下载组件」是一个真实的可移除积木：缺省由表单的 download=true
+  // 映射成已选积木；用户把它从搭建区删掉，就必须真的关掉，不能在合成时又强行打开。
+  // （新工程的表单默认开着，所以首次进入仍然会带上这一块。）
+  form.download = false;
 
   for (const id of model.order) {
     const option = catalog.byId.get(id);
@@ -517,16 +536,32 @@ export function blockedInfo(model, catalog, option) {
     };
   }
 
+  // 互斥关系只要有一边声明就算。目录里可能出现只写在 A.conflicts 里、B 没回写的
+  // 单向声明；只查 option.conflicts 会让“先选 A 再点 B”绕过拦截。
+  const conflicts = [];
   for (const conflictId of option.conflicts || []) {
-    if (model.selected.has(conflictId)) {
-      const selected = catalog.byId.get(conflictId);
-      const sameGroup = option.group && selected && selected.group === option.group;
-      return {
-        reason: '与「' + (selected ? selected.title : conflictId) + '」互斥'
-          + (sameGroup ? '，点击切换' : '，请先移除它'),
-        switchable: !!sameGroup,
-      };
-    }
+    if (model.selected.has(conflictId)) conflicts.push(conflictId);
+  }
+  for (const otherId of selectedIds(model)) {
+    if (otherId === option.id || conflicts.includes(otherId)) continue;
+    const other = catalog.byId.get(otherId);
+    if (other && (other.conflicts || []).includes(option.id)) conflicts.push(otherId);
+  }
+  for (const otherId of selectedIds(model)) {
+    if (otherId === option.id || conflicts.includes(otherId)) continue;
+    const other = catalog.byId.get(otherId);
+    if (option.group && other && other.group === option.group) conflicts.push(otherId);
+  }
+  if (conflicts.length) {
+    const conflictId = conflicts[0];
+    const selected = catalog.byId.get(conflictId);
+    // 同组只可能是互斥的另一个选项；此时点击是切换，不是真的不可用。
+    const sameGroup = option.group && selected && selected.group === option.group;
+    return {
+      reason: '与「' + (selected ? selected.title : conflictId) + '」互斥'
+        + (sameGroup ? '，点击切换' : '，请先移除它'),
+      switchable: !!sameGroup,
+    };
   }
 
   for (const needId of option.requires || []) {
@@ -656,10 +691,10 @@ function normalizedSavedValue(option, value, model) {
       return true;
     case 'list':
       return Array.isArray(value) ? value.map((item) => String(item)) : [];
-    case 'number': {
-      const number = Number(value);
-      return Number.isFinite(number) && number > 0 ? number : defaultActivationValue(option, model);
-    }
+    case 'number':
+      // 空值是合法的“选中但还没填”：用户清空数值积木后保存，重开必须还是空的，
+      // 不能因为 Number('') === 0 就悄悄回填成默认 4。
+      return normalizeNumberValue(value);
     default:
       return String(value);
   }
