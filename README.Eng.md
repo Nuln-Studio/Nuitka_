@@ -21,7 +21,7 @@
 
 <!-- Download: shown after the usage note so people know what they are getting -->
 > [!TIP]
-> **Current version: 0.5.1-16 (Beta)** · Graph programming mode and Extreme mode are live
+> **Current version: 0.5.1-19 (Beta)** · Graph programming mode and Extreme mode are live
 >
 > Grab the newest `.exe` from [GitHub Releases](https://github.com/Nuln-Studio/Nuitka_/releases) — it installs directly. If GitHub is unreachable, switch to the [Gitee mirror](https://gitee.com/nuln-studio/Nuitka_) (releases are not mirrored there yet, so you would have to build it yourself).
 >
@@ -46,7 +46,7 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Environment self-check**: detects Python / Nuitka / MSVC / winlibs gcc and fills in whatever is missing (downloads portable Python, installs Nuitka from a mirror, triggers a winlibs download, or performs an unattended MSVC install)
 - **Real compile verification**: after setup, it actually compiles and runs a hello program. Only a successful run counts as "Excellent"; a version check alone is at best "Pending verification"
 - **One-click build**: single-file exe or standalone directory, with custom icon, console-window toggle, extra arguments, and data files/directories (qss / config / asset folders)
-- **Graph programming mode (RC.1)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
+- **Graph programming mode (RC.2)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
 - **Extreme mode (RC.1)**: scroll the risk agreement to the bottom, drag the slider all the way right, then click the red confirm button — only then can the switch be turned on; every build then asks what this run is for (smaller size / faster start / balanced) and applies measure / prune / disable / delete / compress to the product, with four gates per profile and a full rollback if any gate fails
 - **Two-way mode sync**: blocks carry back into the standard form; `extra` arguments in the form become blocks where possible; preset management and config import/export still live under Complete Settings
 - **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
@@ -64,7 +64,7 @@ On first launch it runs an environment check and only lets you in if you pass:
 | --- | --- |
 | ![Building](docs/screenshots/building.png) | ![Done](docs/screenshots/done.png) |
 
-## Graph programming mode (RC.1)
+## Graph programming mode (RC.2)
 
 After passing the environment check, pick "Graph Programming Mode" from the mode chooser. The left panel is a searchable block library, the middle is the canvas, and the right side holds the command preview and workbench. Blocks can be dragged in, reordered, dragged back to the library, or dropped into the trash. Required blocks can be reordered but not deleted.
 
@@ -187,7 +187,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
 | [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | Extreme mode (Chinese): the four action classes, goals and profiles, the four gates and rollback, reporting and auditing |
-| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.1-16) |
+| [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.1-19) |
 | [versions.json](versions.json) | Version manifest: per-version categories, recommendation and download links (the data source for the in-app update check) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |
 | [docs/改进计划.md](docs/改进计划.md) | Open bugs, small features and the quality gate |
@@ -267,4 +267,4 @@ The licence is still GPL-3.0, but we also hang an [MITNC-1.0 stance statement](N
 
 ## Version numbering
 
-Releases and source versions are two separate tracks: `Cargo.toml` and the About page show the source version (currently `0.5.1-16`), bumped with every build; the installer on the Releases page carries the public number, and the two are not meant to match digit for digit. Pick your download from the release notes, and check the About page for what is actually running.
+Releases and source versions are two separate tracks: `Cargo.toml` and the About page show the source version (currently `0.5.1-19`), bumped with every build; the installer on the Releases page carries the public number, and the two are not meant to match digit for digit. Pick your download from the release notes, and check the About page for what is actually running.

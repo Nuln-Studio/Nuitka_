@@ -398,7 +398,7 @@ mod tests {
         let text = repo_manifest();
         let parsed =
             parse_manifest(&text, env!("CARGO_PKG_VERSION")).expect("仓库版本清单应可解析");
-        assert_eq!(parsed.latest, "0.5.1-16-beta");
+        assert_eq!(parsed.latest, "0.5.1-19-beta");
         // 推荐的是最新已发布版本，不是源码里的自编译调试版。
         assert_eq!(parsed.recommended, "0.5.0-13-beta");
         assert!(parsed.releases.len() >= 10);
@@ -441,11 +441,11 @@ mod tests {
         assert_eq!(by_category("release-unpublished").len(), 2);
         assert_eq!(by_category("beta").len(), 1);
         assert_eq!(by_category("beta")[0].version, "0.5.0-13-beta");
-        assert_eq!(by_category("beta-debug").len(), 8);
+        assert_eq!(by_category("beta-debug").len(), 9);
         assert!(
             by_category("beta-debug")
                 .iter()
-                .any(|item| item.version == "0.5.1-16-beta")
+                .any(|item| item.version == "0.5.1-19-beta")
         );
         assert!(
             by_category("beta-debug")
@@ -464,7 +464,7 @@ mod tests {
         let debug = parsed
             .releases
             .iter()
-            .find(|item| item.version == "0.5.1-16-beta")
+            .find(|item| item.version == "0.5.1-19-beta")
             .unwrap();
         assert!(debug.release.url.is_empty());
     }
@@ -500,7 +500,12 @@ mod tests {
                 .update_available
         );
         assert!(
-            !parse_manifest(&text, "0.5.1-16-beta")
+            parse_manifest(&text, "0.5.1-16-beta")
+                .unwrap()
+                .update_available
+        );
+        assert!(
+            !parse_manifest(&text, "0.5.1-19-beta")
                 .unwrap()
                 .update_available
         );
