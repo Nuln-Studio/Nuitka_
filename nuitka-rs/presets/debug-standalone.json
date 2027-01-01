@@ -3,6 +3,13 @@
   "version": 1,
   "saved_unix": "",
   "description": "调试构建：单目录、保留控制台、不试运行，编译更快也方便看报错",
+  "tags": [
+    "debug",
+    "standalone"
+  ],
+  "platforms": [
+    "windows"
+  ],
   "name": "调试构建",
   "form": {
     "script": "",

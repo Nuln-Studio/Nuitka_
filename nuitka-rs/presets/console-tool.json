@@ -3,6 +3,13 @@
   "version": 1,
   "saved_unix": "",
   "description": "控制台程序：单文件、保留控制台窗口，适合命令行工具",
+  "tags": [
+    "console",
+    "cli"
+  ],
+  "platforms": [
+    "windows"
+  ],
   "name": "控制台程序",
   "form": {
     "script": "",

@@ -1206,6 +1206,9 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
     }
     const parts = [];
     if (preset.description) parts.push(preset.description);
+    if (Array.isArray(preset.tags) && preset.tags.length) parts.push('标签 ' + preset.tags.join(' / '));
+    if (Array.isArray(preset.platforms) && preset.platforms.length) parts.push('平台 ' + preset.platforms.join(' / '));
+    if (preset.extends) parts.push('继承自 ' + preset.extends);
     if (!preset.valid) parts.push('读不了：' + preset.error);
     if (state.presetsDir) parts.push('文件 ' + preset.file + '，可直接编辑');
     $('presetHint').textContent = parts.join(' · ');

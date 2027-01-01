@@ -3,6 +3,13 @@
   "version": 1,
   "saved_unix": "",
   "description": "桌面小工具（Tkinter）：单文件、隐藏控制台，自动启用 tk-inter 插件",
+  "tags": [
+    "gui",
+    "tkinter"
+  ],
+  "platforms": [
+    "windows"
+  ],
   "name": "Tkinter 桌面工具",
   "form": {
     "script": "",

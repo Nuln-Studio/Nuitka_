@@ -43,6 +43,12 @@ pub(crate) struct Preset {
     pub file: String,
     pub path: String,
     pub description: String,
+    /// 给界面和检索用的标签
+    pub tags: Vec<String>,
+    /// 适用平台，例如 windows
+    pub platforms: Vec<String>,
+    /// 继承的预设名；空表示独立预设
+    pub extends: String,
     /// 能否被当成配置读出来
     pub valid: bool,
     pub error: String,
@@ -99,6 +105,191 @@ fn name_of(file: &str) -> String {
     file.strip_suffix(".json").unwrap_or(file).to_string()
 }
 
+const PRESET_TOP_FIELDS: &[&str] = &[
+    "tool",
+    "version",
+    "saved_unix",
+    "name",
+    "description",
+    "tags",
+    "platforms",
+    "extends",
+    "form",
+    "python",
+    "compiler",
+];
+
+const PRESET_FORM_FIELDS: &[&str] = &[
+    "script",
+    "out_dir",
+    "name",
+    "icon",
+    "mode",
+    "console",
+    "progress",
+    "download",
+    "smoke",
+    "python_hint",
+    "degrade",
+    "ascii_retry",
+    "extra",
+    "plugins",
+    "include_packages",
+    "include_modules",
+    "include_data_dirs",
+    "include_data_files",
+    "uac_admin",
+    "uac_uiaccess",
+    "company_name",
+    "product_name",
+    "file_version",
+    "product_version",
+    "copyright",
+    "jobs",
+    "no_compression",
+    "lto",
+];
+
+fn string_array(value: &serde_json::Value, field: &str) -> Result<Vec<String>, String> {
+    let items = value
+        .as_array()
+        .ok_or_else(|| format!("{field} 必须是字符串数组"))?;
+    let mut out = Vec::new();
+    for item in items {
+        let text = item
+            .as_str()
+            .ok_or_else(|| format!("{field} 必须是字符串数组"))?;
+        if text.trim().is_empty() {
+            return Err(format!("{field} 不能包含空值"));
+        }
+        out.push(text.to_string());
+    }
+    Ok(out)
+}
+
+fn validate_preset_value(value: &serde_json::Value) -> Result<(), String> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| "预设 JSON 顶层必须是对象".to_string())?;
+    for key in object.keys() {
+        if !PRESET_TOP_FIELDS.contains(&key.as_str()) {
+            return Err(format!("预设包含未知字段：{key}"));
+        }
+    }
+    for key in [
+        "tool",
+        "saved_unix",
+        "name",
+        "description",
+        "extends",
+        "python",
+        "compiler",
+    ] {
+        if let Some(item) = object.get(key) {
+            if !item.is_string() {
+                return Err(format!("{key} 必须是字符串"));
+            }
+        }
+    }
+    if let Some(item) = object.get("version") {
+        if !item.is_u64() {
+            return Err("version 必须是整数".to_string());
+        }
+    }
+    if let Some(item) = object.get("tags") {
+        string_array(item, "tags")?;
+    }
+    if let Some(item) = object.get("platforms") {
+        string_array(item, "platforms")?;
+    }
+    if let Some(item) = object.get("extends") {
+        if item.as_str().unwrap_or_default().trim().is_empty() {
+            return Err("extends 不能为空".to_string());
+        }
+    }
+
+    let Some(form_value) = object.get("form") else {
+        return Ok(());
+    };
+    let form = form_value
+        .as_object()
+        .ok_or_else(|| "form 必须是对象".to_string())?;
+    for key in form.keys() {
+        if !PRESET_FORM_FIELDS.contains(&key.as_str()) {
+            return Err(format!("预设 form 包含未知字段：{key}"));
+        }
+    }
+    for key in [
+        "plugins",
+        "include_packages",
+        "include_modules",
+        "include_data_dirs",
+        "include_data_files",
+    ] {
+        if let Some(item) = form.get(key) {
+            string_array(item, key)?;
+        }
+    }
+    for (key, allowed) in [
+        ("mode", &["onefile", "standalone"][..]),
+        ("console", &["force", "disable"][..]),
+        ("lto", &["", "yes", "no"][..]),
+    ] {
+        if let Some(item) = form.get(key) {
+            let text = item
+                .as_str()
+                .ok_or_else(|| format!("{key} 必须是字符串"))?;
+            if !allowed.contains(&text) {
+                return Err(format!("{key} 的取值不合法：{text}"));
+            }
+        }
+    }
+    if let Some(item) = form.get("jobs") {
+        let jobs = item
+            .as_u64()
+            .ok_or_else(|| "jobs 必须是非负整数".to_string())?;
+        if jobs > 128 {
+            return Err("jobs 不能超过 128".to_string());
+        }
+    }
+    Ok(())
+}
+
+fn validate_form_semantics(form: &settings::Form) -> Result<(), String> {
+    if !matches!(form.mode.as_str(), "onefile" | "standalone") {
+        return Err(format!("mode 的取值不合法：{}", form.mode));
+    }
+    if !matches!(form.console.as_str(), "force" | "disable") {
+        return Err(format!("console 的取值不合法：{}", form.console));
+    }
+    if !matches!(form.lto.as_str(), "" | "yes" | "no") {
+        return Err(format!("lto 的取值不合法：{}", form.lto));
+    }
+    if form.jobs > 128 {
+        return Err("jobs 不能超过 128".to_string());
+    }
+    if form.mode == "standalone" && form.no_compression {
+        return Err("单目录模式不能启用单文件禁压缩（no_compression）".to_string());
+    }
+    Ok(())
+}
+
+fn parse_preset(text: &str) -> Result<Bundle, String> {
+    let value: serde_json::Value = serde_json::from_str(settings::trim_bom(text))
+        .map_err(|error| format!("预设不是合法的 JSON：{error}"))?;
+    validate_preset_value(&value)?;
+    let bundle: Bundle =
+        serde_json::from_value(value).map_err(|error| format!("不是合法的配置 JSON：{error}"))?;
+    validate_form_semantics(&bundle.form)?;
+    Ok(bundle)
+}
+
+fn validate_preset_path(path: &Path) -> Result<(), String> {
+    let text =
+        std::fs::read_to_string(path).map_err(|error| format!("读不了这个文件：{error}"))?;
+    parse_preset(&text).map(|_| ())
+}
+
 pub(crate) fn list_in(root: &Path) -> Vec<Preset> {
     let dir = dir_in(root);
     let mut out = Vec::new();
@@ -128,6 +319,9 @@ pub(crate) fn list_in(root: &Path) -> Vec<Preset> {
             file,
             path: path.display().to_string(),
             description: String::new(),
+            tags: Vec::new(),
+            platforms: Vec::new(),
+            extends: String::new(),
             valid: false,
             error: String::new(),
         };
@@ -150,10 +344,40 @@ pub(crate) fn list_in(root: &Path) -> Vec<Preset> {
                         .unwrap_or_default()
                         .trim()
                         .to_string();
+                    preset.tags = value
+                        .get("tags")
+                        .and_then(|item| item.as_array())
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(|item| item.as_str())
+                                .map(|item| item.trim().to_string())
+                                .filter(|item| !item.is_empty())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    preset.platforms = value
+                        .get("platforms")
+                        .and_then(|item| item.as_array())
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(|item| item.as_str())
+                                .map(|item| item.trim().to_string())
+                                .filter(|item| !item.is_empty())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    preset.extends = value
+                        .get("extends")
+                        .and_then(|item| item.as_str())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
                 }
-                match serde_json::from_str::<Bundle>(text) {
+                match parse_preset(text) {
                     Ok(_) => preset.valid = true,
-                    Err(error) => preset.error = format!("不是合法的配置 JSON：{error}"),
+                    Err(error) => preset.error = error,
                 }
             }
             Err(error) => preset.error = format!("读不了：{error}"),
@@ -212,6 +436,7 @@ pub(crate) fn resolve(name: &str) -> Result<PathBuf, String> {
 
 pub(crate) fn load(name: &str) -> Result<settings::Imported, String> {
     let path = resolve(name)?;
+    validate_preset_path(&path)?;
     settings::import_from(&path)
 }
 
@@ -238,6 +463,8 @@ pub(crate) fn reset_in(root: &Path, name: &str) -> Result<PathBuf, String> {
 /// 把一份外部 JSON 复制进预设目录（界面的「导入预设」）。
 /// 先按配置格式读一遍，避免把坏文件塞进去让列表变灰。
 pub(crate) fn import_file(root: &Path, source: &Path) -> Result<String, String> {
+    validate_preset_path(source)
+        .map_err(|error| format!("这个 JSON 不能当预设：{error}"))?;
     settings::import_from(source).map_err(|error| format!("这个 JSON 不能当预设：{error}"))?;
     let dir = dir_in(root);
     std::fs::create_dir_all(&dir).map_err(|error| format!("创建预设目录失败：{error}"))?;
@@ -291,6 +518,21 @@ mod tests {
             assert_eq!(bundle.tool, "Nuitka++", "{file} tool 不对");
             assert!(bundle.form.script.is_empty(), "{file} 不该带脚本路径");
             assert!(bundle.python.is_empty(), "{file} 不该带 Python 路径");
+            assert!(
+                value
+                    .get("tags")
+                    .and_then(|item| item.as_array())
+                    .is_some_and(|items| !items.is_empty()),
+                "{file} 缺少 tags"
+            );
+            assert_eq!(
+                value
+                    .get("platforms")
+                    .and_then(|item| item.as_array())
+                    .map(|items| items.iter().filter_map(|item| item.as_str()).collect::<Vec<_>>()),
+                Some(vec!["windows"]),
+                "{file} platforms 不对"
+            );
         }
     }
 
@@ -407,6 +649,68 @@ mod tests {
         let presets = list_in(&root);
         let item = presets.iter().find(|item| item.name == "bom").expect("在列表里");
         assert!(item.valid, "{}", item.error);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn preset_validation_rejects_unknown_fields_and_bad_values() {
+        for (text, needle) in [
+            (
+                r#"{"tool":"Nuitka++","form":{},"oops":1}"#,
+                "未知字段",
+            ),
+            (
+                r#"{"tool":"Nuitka++","form":{"script":"","oops":1}}"#,
+                "未知字段",
+            ),
+            (
+                r#"{"tool":"Nuitka++","form":{"mode":"zip"}}"#,
+                "mode",
+            ),
+            (
+                r#"{"tool":"Nuitka++","form":{"console":"hide"}}"#,
+                "console",
+            ),
+            (
+                r#"{"tool":"Nuitka++","form":{"jobs":999}}"#,
+                "jobs",
+            ),
+            (
+                r#"{"tool":"Nuitka++","form":{"plugins":"pyqt6"}}"#,
+                "字符串数组",
+            ),
+            (
+                r#"{"tool":"Nuitka++","form":{"mode":"standalone","no_compression":true}}"#,
+                "单目录模式不能启用",
+            ),
+        ] {
+            let error = parse_preset(text).expect_err("应该被拒绝");
+            assert!(error.contains(needle), "错误信息缺少 {needle}：{error}");
+        }
+    }
+
+    #[test]
+    fn preset_metadata_is_exposed_to_the_ui() {
+        let root = temp_root("metadata");
+        let dir = dir_in(&root);
+        std::fs::create_dir_all(&dir).expect("建目录");
+        std::fs::write(
+            dir.join("metadata.json"),
+            r#"{
+                "tool":"Nuitka++",
+                "name":"带元数据",
+                "description":"说明",
+                "tags":["gui","data"],
+                "platforms":["windows"],
+                "form":{"script":""}
+            }"#,
+        )
+        .expect("写预设");
+        let presets = list_in(&root);
+        let item = presets.iter().find(|item| item.name == "metadata").expect("在列表里");
+        assert!(item.valid, "{}", item.error);
+        assert_eq!(item.tags, vec!["gui", "data"]);
+        assert_eq!(item.platforms, vec!["windows"]);
         std::fs::remove_dir_all(&root).ok();
     }
 

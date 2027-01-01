@@ -3,6 +3,13 @@
   "version": 1,
   "saved_unix": "",
   "description": "图形界面（PyQt6）：单文件、隐藏控制台，自动启用 pyqt6 插件",
+  "tags": [
+    "gui",
+    "pyqt6"
+  ],
+  "platforms": [
+    "windows"
+  ],
   "name": "PyQt6 图形界面",
   "form": {
     "script": "",

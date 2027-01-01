@@ -3,6 +3,13 @@
   "version": 1,
   "saved_unix": "",
   "description": "Pygame 游戏：单文件、隐藏控制台；图片/音效等资源请用额外参数加 --include-data-dir",
+  "tags": [
+    "game",
+    "pygame"
+  ],
+  "platforms": [
+    "windows"
+  ],
   "name": "Pygame 游戏",
   "form": {
     "script": "",

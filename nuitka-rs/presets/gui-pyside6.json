@@ -3,6 +3,13 @@
   "version": 1,
   "saved_unix": "",
   "description": "图形界面（PySide6）：单文件、隐藏控制台，自动启用 pyside6 插件",
+  "tags": [
+    "gui",
+    "pyside6"
+  ],
+  "platforms": [
+    "windows"
+  ],
   "name": "PySide6 图形界面",
   "form": {
     "script": "",
