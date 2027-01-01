@@ -56,7 +56,7 @@
 - **只给进度，不刷日志**：打包时是进度环 + 阶段文字，出错弹窗给原因；完整输出在程序目录的 `nuitka-rs.log`
 - **中文路径救援**：打包失败且脚本/输出/临时目录含中文时，可在设置里打开「自动换纯英文工作区重试」（默认关闭，结束自动清理）
 - **人民的意见**：标准模式和图形模式共用同一张整页反馈页，附带脱敏后的环境与日志，直接提交到工坊；入口在工作台、图形设置和标准设置页
-- **检查更新**：关于页按钮读取仓库根目录的 [versions.json](versions.json)（Gitee / GitHub raw 依次尝试，都失败时提示读取失败并给出发布页入口，不再内置离线清单）；按 Release 已发布 / Release 未发布 / Beta 版 / Beta 调试版（自编译）分组列出全部版本，最新已发布版本放大高亮，给出推荐与下载入口
+- **检查更新**：启动时默认自动检查（可在设置的「启动与更新」里关闭）：先显示转圈窗口，发现新版本提示前往 GitHub Releases，没有新版本或检查失败会在 5 秒后自动进入主界面，也可以点「直接进入」跳过；关于页的手动「检查更新」仍会读取仓库根目录的 [versions.json](versions.json)（Gitee / GitHub raw 依次尝试，都失败时提示读取失败并给出发布页入口，不再内置离线清单），按 Release 已发布 / Release 未发布 / Beta 版 / Beta 调试版（自编译）分组列出全部版本，最新已发布版本放大高亮，给出推荐与下载入口
 
 首次启动先做一轮环境检查，够格才放你进去：
 
@@ -201,6 +201,8 @@ nuitka-rs/
 ## 版本清单与检查更新
 
 程序「关于」页的「检查更新」读取仓库根目录的 [versions.json](versions.json)，不内置离线副本：
+
+程序启动时默认也会自动检查一次，可在设置 →「启动与更新」关闭。自动检查先显示转圈窗口；发现新版本会提示前往 GitHub Releases 下载，没有新版本或检查失败会在 5 秒后自动进入主界面，也可以随时点「直接进入」。
 
 - Gitee raw：`https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json`
 - GitHub raw：`https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json`

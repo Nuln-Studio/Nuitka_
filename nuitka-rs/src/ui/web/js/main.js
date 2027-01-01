@@ -10,6 +10,7 @@ const VIEWS = [
   // 设置面板只有一份，标准模式和图形模式共用；必须排在两个控制器之前装进来
   ['settings', 'views/settings.html'],
   ['overlays', 'views/overlays.html'],
+  ['startup-update', 'views/startup-update.html'],
 ];
 
 async function loadViews() {
@@ -46,6 +47,7 @@ async function boot() {
   goal.initBuildGoal();
   await import('./graph.js');
   await import('./standard.js');
+  await import('./startup-update.js');
 
   // 视图都就位了再问要不要小N，她的开关在设置页里
   const mascot = await import('./mascot.js');

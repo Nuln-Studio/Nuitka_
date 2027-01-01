@@ -54,7 +54,7 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Progress, not log spam**: during the build you get a progress ring plus stage text; errors surface in a dialog with the reason, and full output goes to `nuitka-rs.log` next to the executable
 - **Chinese-path rescue**: when a build fails and the script / output / temp path contains CJK, you can enable "retry in an all-ASCII workspace" in Settings (off by default, workspace cleaned up afterwards)
 - **People's Feedback**: standard and graph modes share the same full-page feedback view, which attaches a sanitised environment/log snapshot and submits it to the studio; entry lives in the workbench, graph Settings, and standard Settings
-- **Update check**: the About page button reads [versions.json](versions.json) from the repo root (Gitee / GitHub raw in order; if both fail it reports the failure and offers release-page links, with no offline copy baked into the app); it lists every version grouped as Release published / Release unpublished / Beta / Beta debug (self-compiled), enlarges and highlights the latest published version, and shows a recommendation with download links
+- **Update check**: startup checks automatically by default (can be turned off in Settings → Startup & updates): a spinner window appears first, a new version points to GitHub Releases, and no update / a failed check falls through to the main interface after 5 seconds; "Enter directly" is always available. The manual About-page button still reads [versions.json](versions.json) from the repo root (Gitee / GitHub raw in order; if both fail it reports the failure and offers release-page links, with no offline copy baked into the app); it lists every version grouped as Release published / Release unpublished / Beta / Beta debug (self-compiled), enlarges and highlights the latest published version, and shows a recommendation with download links
 
 On first launch it runs an environment check and only lets you in if you pass:
 
@@ -203,6 +203,8 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 ## Version manifest and update check
 
 The About page's "Check for updates" button reads [versions.json](versions.json) from the repo root; no offline copy is bundled:
+
+Startup also checks once by default; turn it off in Settings → "Startup & updates". The startup check shows a spinner window first: a new version points to GitHub Releases, while no update or a failed check falls through to the main interface after 5 seconds; "Enter directly" skips the wait at any time.
 
 - Gitee raw: `https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json`
 - GitHub raw: `https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json`

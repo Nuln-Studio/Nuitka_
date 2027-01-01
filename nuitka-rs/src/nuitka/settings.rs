@@ -33,6 +33,9 @@ pub(crate) struct Settings {
     /// 关闭打包时自动记住上次的项目配置
     #[serde(default = "yes")]
     pub auto_save_last: bool,
+    /// 打开软件时自动联网检查更新；关闭后仍可在关于页手动检查
+    #[serde(default = "yes")]
+    pub auto_check_update: bool,
     /// 项目配置页是否显示预设；关掉只是不显示，文件仍留在程序目录
     #[serde(default = "yes")]
     pub presets: bool,
@@ -65,6 +68,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             auto_save_last: true,
+            auto_check_update: true,
             presets: true,
             python: String::new(),
             compiler: String::new(),
@@ -376,6 +380,7 @@ mod tests {
     #[test]
     fn default_settings_keep_auto_save_on() {
         assert!(Settings::default().auto_save_last);
+        assert!(Settings::default().auto_check_update);
         assert!(Settings::default().python.is_empty());
         assert!(Settings::default().copy_syntax_picker);
         assert_eq!(Settings::default().copy_syntax, "native");
@@ -385,8 +390,16 @@ mod tests {
     fn legacy_settings_enable_copy_syntax_picker_by_default() {
         let settings: Settings =
             serde_json::from_str("{\"auto_save_last\":false}").expect("读旧设置");
+        assert!(settings.auto_check_update);
         assert!(settings.copy_syntax_picker);
         assert_eq!(settings.copy_syntax, "native");
+    }
+
+    #[test]
+    fn startup_update_check_can_be_disabled() {
+        let settings: Settings =
+            serde_json::from_str("{\"auto_check_update\":false}").expect("读旧设置");
+        assert!(!settings.auto_check_update);
     }
 
     #[test]

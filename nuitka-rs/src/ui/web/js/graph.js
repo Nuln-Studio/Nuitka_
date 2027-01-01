@@ -278,6 +278,7 @@ function prefsFromSettings(settings) {
   const s = settings || {};
   return {
     autoSave: s.auto_save_last !== false,
+    autoCheckUpdate: s.auto_check_update !== false,
     presetsEnabled: s.presets !== false,
     blockLabelMode: ['native', 'chinese', 'both'].includes(s.block_label_mode)
       ? s.block_label_mode
@@ -292,6 +293,7 @@ function prefsFromSettings(settings) {
 function prefsFromSnapshot(snapshot) {
   return {
     autoSave: snapshot.autoSave !== false,
+    autoCheckUpdate: snapshot.autoCheckUpdate !== false,
     presetsEnabled: snapshot.presetsEnabled !== false,
     blockLabelMode: ['native', 'chinese', 'both'].includes(snapshot.blockLabelMode)
       ? snapshot.blockLabelMode
@@ -1803,6 +1805,7 @@ async function persistPreferences() {
     await bridge.invoke('write_settings', {
       payload: {
         auto_save_last: state.prefs.autoSave !== false,
+        auto_check_update: state.prefs.autoCheckUpdate !== false,
         presets: state.prefs.presetsEnabled !== false,
         python: state.prefs.pythonSetting || '',
         compiler: state.prefs.compilerSetting || '',

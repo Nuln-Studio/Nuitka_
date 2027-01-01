@@ -66,6 +66,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
     pythonSetting: '',
     compilerSetting: '',
     autoSave: true,
+    autoCheckUpdate: true,
     presetsEnabled: true,
     copySyntaxPicker: true,
     copySyntax: 'native',
@@ -86,6 +87,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
   let copyFeedbackTimer = null;
   let ticker = null;
   let startedAt = 0;
+  let startupStatusPromise = null;
 
   const prep = {
     active: false,
@@ -1494,6 +1496,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
       const config = await bridge.invoke('read_config');
       const settings = config.settings || {};
       state.autoSave = settings.auto_save_last !== false;
+      state.autoCheckUpdate = settings.auto_check_update !== false;
       state.presetsEnabled = settings.presets !== false;
       state.copySyntaxPicker = settings.copy_syntax_picker !== false;
       state.copySyntax = normalizeCopySyntax(settings.copy_syntax);
@@ -1522,6 +1525,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
       await bridge.invoke('write_settings', {
         payload: {
           auto_save_last: state.autoSave,
+          auto_check_update: state.autoCheckUpdate !== false,
           presets: state.presetsEnabled,
           python: state.pythonSetting || '',
           compiler: state.compilerSetting || '',
@@ -1557,6 +1561,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
       ? '当前生效  ' + compilerLabel(state.compiler)
       : (state.compilerSetting ? '这个路径下没有可用工具链' : '当前没有找到可用的编译器');
     $('optAutoSave').checked = state.autoSave;
+    if ($('optAutoCheckUpdate')) $('optAutoCheckUpdate').checked = state.autoCheckUpdate !== false;
     $('optPresets').checked = state.presetsEnabled;
     if ($('optCopySyntax')) $('optCopySyntax').checked = state.copySyntaxPicker !== false;
     updateCopySyntaxUi();
@@ -1868,6 +1873,13 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
     paintPresetVisibility();
     if (state.presetsEnabled) loadPresets();
   });
+
+  if ($('optAutoCheckUpdate')) {
+    $('optAutoCheckUpdate').addEventListener('change', function (event) {
+      state.autoCheckUpdate = event.target.checked;
+      persistSettings();
+    });
+  }
 
   $('settingsPresetOpen').addEventListener('click', openPresetDir);
   $('settingsPresetImport').addEventListener('click', importPreset);
@@ -2430,6 +2442,23 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
     }
   }
 
+  // 启动自动检查更新时，等环境检查结束再走原有的「进入主界面」流程；
+  // 环境没准备好就只关闭更新提示，让向导继续显示准备入口。
+  async function enterFromStartupUpdate() {
+    if (startupStatusPromise) {
+      try {
+        await startupStatusPromise;
+      } catch (error) {
+        // 环境检查失败时保持向导页面，不强行进入主界面
+      }
+    }
+    if (mode === 'enter' && $('primary') && !$('primary').disabled) {
+      $('primary').click();
+      return true;
+    }
+    return false;
+  }
+
   function snapshotForGraph() {
     return {
       form: formOf(),
@@ -2441,6 +2470,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
       pythonSetting: state.pythonSetting || '',
       compilerSetting: state.compilerSetting || '',
       autoSave: state.autoSave,
+      autoCheckUpdate: state.autoCheckUpdate !== false,
       presetsEnabled: state.presetsEnabled,
       copySyntaxPicker: state.copySyntaxPicker !== false,
       copySyntax: normalizeCopySyntax(state.copySyntax)
@@ -2454,6 +2484,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
       const config = await bridge.invoke('read_config');
       const settings = config.settings || {};
       state.autoSave = settings.auto_save_last !== false;
+      state.autoCheckUpdate = settings.auto_check_update !== false;
       state.presetsEnabled = settings.presets !== false;
       state.copySyntaxPicker = settings.copy_syntax_picker !== false;
       state.copySyntax = normalizeCopySyntax(settings.copy_syntax);
@@ -2509,6 +2540,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
     endGraphSettings: function () {
       graphSettingsOpen = false;
     },
+    enterFromStartupUpdate: enterFromStartupUpdate,
     setExtra: setExtra,
     getState: function () {
       return state;
@@ -2520,7 +2552,7 @@ import { askBuildGoal, goalLabel } from './buildgoal.js';
   function startStandard() {
     loadPresets();
     loadPythonChoices();
-    refreshStatus();
+    startupStatusPromise = refreshStatus();
   }
 
   if (document.readyState === 'loading') {

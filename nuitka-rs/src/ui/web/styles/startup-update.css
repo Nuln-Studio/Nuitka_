@@ -1,0 +1,69 @@
+/* 启动自动检查更新：转圈等待，结果出来后在同一个窗口里显示更新入口或倒计时。 */
+#startupUpdateLayer {
+    z-index: 35;
+}
+
+.modal.startup-update {
+    width: min(470px, calc(100% - 48px));
+}
+
+.startup-update-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.startup-update-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.startup-update-copy h3 {
+    margin-bottom: 5px;
+}
+
+.startup-update-spinner {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 auto;
+    margin-top: 1px;
+    border: 3px solid var(--line-2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: startupUpdateSpin 0.8s linear infinite;
+}
+
+.startup-update .startup-update-detail {
+    margin-top: 12px;
+    max-height: 130px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 17px;
+    color: var(--ink-3);
+}
+
+#startupUpdateLayer[data-state="none"] .startup-update h3::before {
+    background: var(--ok);
+}
+
+#startupUpdateLayer[data-state="update"] .startup-update h3::before {
+    background: var(--accent);
+}
+
+#startupUpdateLayer[data-state="error"] .startup-update h3::before {
+    background: var(--warn);
+}
+
+#startupUpdateLayer[data-state="checking"] .startup-update h3::before {
+    background: var(--accent);
+}
+
+@keyframes startupUpdateSpin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .startup-update-spinner {
+        animation-duration: 1.6s;
+    }
+}
