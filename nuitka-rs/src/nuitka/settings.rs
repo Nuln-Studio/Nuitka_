@@ -310,7 +310,12 @@ pub(crate) fn trim_bom(text: &str) -> &str {
 pub(crate) fn import_from(path: &Path) -> Result<Imported, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("读不了这个文件：{error}"))?;
-    let bundle: Bundle = serde_json::from_str(trim_bom(&text))
+    import_text(&text)
+}
+
+/// 按同一份配置格式解析一段 JSON；预设继承合并后也走这里。
+pub(crate) fn import_text(text: &str) -> Result<Imported, String> {
+    let bundle: Bundle = serde_json::from_str(trim_bom(text))
         .map_err(|error| format!("不是合法的配置 JSON：{error}"))?;
     if !bundle.tool.trim().is_empty() && bundle.tool.trim() != TOOL {
         return Err(format!(

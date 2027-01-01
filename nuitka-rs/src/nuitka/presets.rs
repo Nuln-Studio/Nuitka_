@@ -274,9 +274,7 @@ fn validate_form_semantics(form: &settings::Form) -> Result<(), String> {
     Ok(())
 }
 
-fn parse_preset(text: &str) -> Result<Bundle, String> {
-    let value: serde_json::Value = serde_json::from_str(settings::trim_bom(text))
-        .map_err(|error| format!("预设不是合法的 JSON：{error}"))?;
+fn bundle_from_value(value: serde_json::Value) -> Result<Bundle, String> {
     validate_preset_value(&value)?;
     let bundle: Bundle =
         serde_json::from_value(value).map_err(|error| format!("不是合法的配置 JSON：{error}"))?;
@@ -284,10 +282,126 @@ fn parse_preset(text: &str) -> Result<Bundle, String> {
     Ok(bundle)
 }
 
-fn validate_preset_path(path: &Path) -> Result<(), String> {
+#[cfg(test)]
+fn parse_preset(text: &str) -> Result<Bundle, String> {
+    let value: serde_json::Value = serde_json::from_str(settings::trim_bom(text))
+        .map_err(|error| format!("预设不是合法的 JSON：{error}"))?;
+    bundle_from_value(value)
+}
+
+fn find_preset_file(root: &Path, raw: &str) -> Result<PathBuf, String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err("extends 不能为空".to_string());
+    }
+    if name.contains('/') || name.contains('\\') {
+        return Err(format!("extends 不能带路径：{raw}"));
+    }
+    let file = if name.to_ascii_lowercase().ends_with(".json") {
+        name.to_string()
+    } else {
+        format!("{name}.json")
+    };
+    let path = dir_in(root).join(file);
+    if path.is_file() {
+        return Ok(path);
+    }
+    if let Ok(entries) = std::fs::read_dir(dir_in(root)) {
+        for entry in entries.flatten() {
+            let candidate = entry.path();
+            let is_json = candidate
+                .extension()
+                .map(|ext| ext.eq_ignore_ascii_case("json"))
+                .unwrap_or(false);
+            if !candidate.is_file() || !is_json {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&candidate) else {
+                continue;
+            };
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(settings::trim_bom(&text))
+            else {
+                continue;
+            };
+            if value
+                .get("name")
+                .and_then(|item| item.as_str())
+                .map(str::trim)
+                == Some(name)
+            {
+                return Ok(candidate);
+            }
+        }
+    }
+    Err(format!("extends 找不到预设：{raw}"))
+}
+
+fn merge_presets(base: serde_json::Value, child: serde_json::Value) -> serde_json::Value {
+    let mut merged = base.as_object().cloned().unwrap_or_default();
+    let Some(child_object) = child.as_object() else {
+        return child;
+    };
+    for (key, value) in child_object {
+        if key == "form" {
+            let mut form = merged
+                .get("form")
+                .and_then(|item| item.as_object())
+                .cloned()
+                .unwrap_or_default();
+            if let Some(overrides) = value.as_object() {
+                for (field, field_value) in overrides {
+                    form.insert(field.clone(), field_value.clone());
+                }
+            }
+            merged.insert("form".to_string(), serde_json::Value::Object(form));
+        } else {
+            merged.insert(key.clone(), value.clone());
+        }
+    }
+    merged.remove("extends");
+    serde_json::Value::Object(merged)
+}
+
+fn load_document(
+    root: &Path,
+    path: &Path,
+    stack: &mut Vec<String>,
+) -> Result<serde_json::Value, String> {
+    let key = std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .display()
+        .to_string();
+    if stack.iter().any(|item| item == &key) {
+        return Err(format!("预设继承形成循环：{key}"));
+    }
     let text =
         std::fs::read_to_string(path).map_err(|error| format!("读不了这个文件：{error}"))?;
-    parse_preset(&text).map(|_| ())
+    let value: serde_json::Value = serde_json::from_str(settings::trim_bom(&text))
+        .map_err(|error| format!("预设不是合法的 JSON：{error}"))?;
+    validate_preset_value(&value)?;
+    let extends = value
+        .get("extends")
+        .and_then(|item| item.as_str())
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if extends.is_empty() {
+        return Ok(value);
+    }
+    let base_path = find_preset_file(root, &extends)?;
+    stack.push(key);
+    let base = load_document(root, &base_path, stack);
+    stack.pop();
+    Ok(merge_presets(base?, value))
+}
+
+fn load_in(root: &Path, name: &str) -> Result<settings::Imported, String> {
+    let path = resolve_in(root, name)?;
+    let merged = load_document(root, &path, &mut Vec::new())?;
+    let _ = bundle_from_value(merged.clone())?;
+    let text = serde_json::to_string(&merged)
+        .map_err(|error| format!("序列化预设失败：{error}"))?;
+    settings::import_text(&text)
 }
 
 pub(crate) fn list_in(root: &Path) -> Vec<Preset> {
@@ -375,7 +489,7 @@ pub(crate) fn list_in(root: &Path) -> Vec<Preset> {
                         .trim()
                         .to_string();
                 }
-                match parse_preset(text) {
+                match load_document(root, &path, &mut Vec::new()).and_then(bundle_from_value) {
                     Ok(_) => preset.valid = true,
                     Err(error) => preset.error = error,
                 }
@@ -429,15 +543,9 @@ pub(crate) fn resolve_in(root: &Path, raw: &str) -> Result<PathBuf, String> {
     ))
 }
 
-pub(crate) fn resolve(name: &str) -> Result<PathBuf, String> {
-    let root = settings::program_dir().ok_or_else(|| "定位不到程序目录".to_string())?;
-    resolve_in(&root, name)
-}
-
 pub(crate) fn load(name: &str) -> Result<settings::Imported, String> {
-    let path = resolve(name)?;
-    validate_preset_path(&path)?;
-    settings::import_from(&path)
+    let root = settings::program_dir().ok_or_else(|| "定位不到程序目录".to_string())?;
+    load_in(&root, name)
 }
 
 pub(crate) fn reset(name: &str) -> Result<PathBuf, String> {
@@ -463,7 +571,8 @@ pub(crate) fn reset_in(root: &Path, name: &str) -> Result<PathBuf, String> {
 /// 把一份外部 JSON 复制进预设目录（界面的「导入预设」）。
 /// 先按配置格式读一遍，避免把坏文件塞进去让列表变灰。
 pub(crate) fn import_file(root: &Path, source: &Path) -> Result<String, String> {
-    validate_preset_path(source)
+    load_document(root, source, &mut Vec::new())
+        .and_then(bundle_from_value)
         .map_err(|error| format!("这个 JSON 不能当预设：{error}"))?;
     settings::import_from(source).map_err(|error| format!("这个 JSON 不能当预设：{error}"))?;
     let dir = dir_in(root);
@@ -727,6 +836,103 @@ mod tests {
         assert!(missing.contains("没有这个预设"));
         assert!(missing.contains("控制台程序"));
         assert!(resolve_in(&root, "..\\console-tool").is_err());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_preset_can_extend_a_builtin_and_override_only_differences() {
+        let root = temp_root("extends");
+        seed_in(&root).expect("写入内置预设");
+        let dir = dir_in(&root);
+        std::fs::write(
+            dir.join("my-pyqt.json"),
+            r#"{
+                "tool":"Nuitka++",
+                "name":"我的 PyQt 工具",
+                "description":"继承 PyQt6 预设",
+                "extends":"gui-pyqt6",
+                "form":{
+                    "console":"force",
+                    "plugins":["pyqt6","upx"],
+                    "include_data_dirs":["assets=assets"]
+                }
+            }"#,
+        )
+        .expect("写继承预设");
+
+        let presets = list_in(&root);
+        let item = presets
+            .iter()
+            .find(|item| item.name == "my-pyqt")
+            .expect("在列表里");
+        assert!(item.valid, "{}", item.error);
+        assert_eq!(item.extends, "gui-pyqt6");
+
+        let imported = load_in(&root, "my-pyqt").expect("加载继承预设");
+        assert_eq!(imported.form.console, "force");
+        assert_eq!(imported.form.plugins, vec!["pyqt6", "upx"]);
+        assert_eq!(imported.form.include_data_dirs, vec!["assets=assets"]);
+        assert_eq!(imported.form.mode, "onefile");
+        assert_eq!(imported.form.smoke, true);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn preset_inheritance_chains_and_cycle_detection_work() {
+        let root = temp_root("extends-chain");
+        seed_in(&root).expect("写入内置预设");
+        let dir = dir_in(&root);
+        std::fs::write(
+            dir.join("middle.json"),
+            r#"{"tool":"Nuitka++","extends":"console-tool","form":{"console":"disable"}}"#,
+        )
+        .expect("写中间预设");
+        std::fs::write(
+            dir.join("leaf.json"),
+            r#"{"tool":"Nuitka++","name":"叶子预设","extends":"middle","form":{"mode":"standalone","smoke":false}}"#,
+        )
+        .expect("写叶子预设");
+        let imported = load_in(&root, "leaf").expect("加载链式继承");
+        assert_eq!(imported.form.mode, "standalone");
+        assert_eq!(imported.form.console, "disable");
+        assert_eq!(imported.form.smoke, false);
+
+        std::fs::write(
+            dir.join("cycle-a.json"),
+            r#"{"tool":"Nuitka++","extends":"cycle-b"}"#,
+        )
+        .expect("写循环 A");
+        std::fs::write(
+            dir.join("cycle-b.json"),
+            r#"{"tool":"Nuitka++","extends":"cycle-a"}"#,
+        )
+        .expect("写循环 B");
+        let error = load_in(&root, "cycle-a").expect_err("循环必须拒绝");
+        assert!(error.contains("循环"), "{error}");
+        let presets = list_in(&root);
+        assert!(
+            presets
+                .iter()
+                .find(|item| item.name == "cycle-a")
+                .is_some_and(|item| !item.valid)
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_missing_extends_base_makes_the_preset_invalid() {
+        let root = temp_root("extends-missing");
+        let dir = dir_in(&root);
+        std::fs::create_dir_all(&dir).expect("建目录");
+        std::fs::write(
+            dir.join("orphan.json"),
+            r#"{"tool":"Nuitka++","extends":"does-not-exist","form":{"mode":"standalone"}}"#,
+        )
+        .expect("写孤立预设");
+        let error = load_in(&root, "orphan").expect_err("缺失基础预设必须拒绝");
+        assert!(error.contains("extends"), "{error}");
+        let presets = list_in(&root);
+        assert!(presets.iter().any(|item| item.name == "orphan" && !item.valid));
         std::fs::remove_dir_all(&root).ok();
     }
 
