@@ -16,7 +16,25 @@
     "smoke": true,
     "python_hint": true,
     "degrade": true,
-    "extra": "--enable-plugin=pyside6"
+    "ascii_retry": false,
+    "extra": "",
+    "plugins": [
+      "pyside6"
+    ],
+    "include_packages": [],
+    "include_modules": [],
+    "include_data_dirs": [],
+    "include_data_files": [],
+    "uac_admin": false,
+    "uac_uiaccess": false,
+    "company_name": "",
+    "product_name": "",
+    "file_version": "",
+    "product_version": "",
+    "copyright": "",
+    "jobs": 0,
+    "no_compression": false,
+    "lto": ""
   },
   "python": "",
   "compiler": ""

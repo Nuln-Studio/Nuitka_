@@ -295,6 +295,61 @@ mod tests {
     }
 
     #[test]
+    fn every_builtin_form_lists_all_fields_and_plugins_are_structured() {
+        let expected: Vec<String> = serde_json::to_value(settings::Form::default())
+            .expect("表单元数据")
+            .as_object()
+            .expect("表单是对象")
+            .keys()
+            .cloned()
+            .collect();
+        for (file, body) in BUILTINS {
+            let value: serde_json::Value = serde_json::from_str(body).expect("内置预设是合法 JSON");
+            let form = value
+                .get("form")
+                .and_then(|item| item.as_object())
+                .expect("form 是对象");
+            let mut actual: Vec<String> = form.keys().cloned().collect();
+            let mut expected = expected.clone();
+            actual.sort();
+            expected.sort();
+            assert_eq!(actual, expected, "{file} 的 form 字段不完整");
+        }
+
+        for (file, plugin) in [
+            ("gui-pyside6.json", "pyside6"),
+            ("gui-pyqt6.json", "pyqt6"),
+            ("gui-tkinter.json", "tk-inter"),
+        ] {
+            let body = BUILTINS
+                .iter()
+                .find(|(name, _)| *name == file)
+                .map(|(_, body)| *body)
+                .expect("内置预设存在");
+            let value: serde_json::Value = serde_json::from_str(body).expect("合法 JSON");
+            let form = value.get("form").expect("form");
+            let plugins: Vec<&str> = form
+                .get("plugins")
+                .and_then(|item| item.as_array())
+                .map(|items| items.iter().filter_map(|item| item.as_str()).collect())
+                .unwrap_or_default();
+            assert_eq!(
+                plugins,
+                vec![plugin],
+                "{file} 应该用结构化 plugins"
+            );
+            assert!(
+                !form
+                    .get("extra")
+                    .and_then(|item| item.as_str())
+                    .unwrap_or_default()
+                    .contains("--enable-plugin"),
+                "{file} 不该再把插件塞进 extra"
+            );
+        }
+    }
+
+    #[test]
     fn seeding_writes_only_missing_files() {
         let root = temp_root("seed");
         assert_eq!(seed_in(&root).expect("首次写入"), BUILTINS.len());
