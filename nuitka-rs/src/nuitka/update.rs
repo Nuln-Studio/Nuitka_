@@ -466,11 +466,11 @@ mod tests {
         let text = repo_manifest();
         let parsed =
             parse_manifest(&text, env!("CARGO_PKG_VERSION")).expect("仓库版本清单应可解析");
-        assert_eq!(parsed.latest, "0.5.1-19-beta");
+        assert_eq!(parsed.latest, "0.5.6-21-beta");
         // 推荐的是最新已发布版本，不是源码里的自编译调试版。
         assert_eq!(parsed.recommended, "0.5.0-13-beta");
         assert_eq!(parsed.current_kind, CurrentKind::SelfCompiled);
-        assert_eq!(parsed.target_version, "0.5.1-19-beta");
+        assert_eq!(parsed.target_version, "0.5.6-21-beta");
         assert!(!parsed.update_available);
         assert!(parsed.releases.len() >= 10);
         assert!(!parsed.recommendation.is_empty());
@@ -512,11 +512,11 @@ mod tests {
         assert_eq!(by_category("release-unpublished").len(), 2);
         assert_eq!(by_category("beta").len(), 1);
         assert_eq!(by_category("beta")[0].version, "0.5.0-13-beta");
-        assert_eq!(by_category("beta-debug").len(), 9);
+        assert_eq!(by_category("beta-debug").len(), 10);
         assert!(
             by_category("beta-debug")
                 .iter()
-                .any(|item| item.version == "0.5.1-19-beta")
+                .any(|item| item.version == "0.5.6-21-beta")
         );
         assert!(
             by_category("beta-debug")
@@ -535,7 +535,7 @@ mod tests {
         let debug = parsed
             .releases
             .iter()
-            .find(|item| item.version == "0.5.1-19-beta")
+            .find(|item| item.version == "0.5.6-21-beta")
             .unwrap();
         assert!(debug.release.url.is_empty());
     }
@@ -562,9 +562,9 @@ mod tests {
         assert!(!release.update_available);
 
         // 自编译版只和最新源码版比较。
-        let old_debug = parse_manifest(&text, "0.5.1-16-beta").unwrap();
+        let old_debug = parse_manifest(&text, "0.5.1-19-beta").unwrap();
         assert_eq!(old_debug.current_kind, CurrentKind::SelfCompiled);
-        assert_eq!(old_debug.target_version, "0.5.1-19-beta");
+        assert_eq!(old_debug.target_version, "0.5.6-21-beta");
         assert!(old_debug.update_available);
 
         assert!(
@@ -577,13 +577,13 @@ mod tests {
                 .unwrap()
                 .update_available
         );
-        let latest_debug = parse_manifest(&text, "0.5.1-19-beta").unwrap();
-        assert_eq!(latest_debug.target_version, "0.5.1-19-beta");
+        let latest_debug = parse_manifest(&text, "0.5.6-21-beta").unwrap();
+        assert_eq!(latest_debug.target_version, "0.5.6-21-beta");
         assert!(!latest_debug.update_available);
 
         let unknown = parse_manifest(&text, "0.6.0").unwrap();
         assert_eq!(unknown.current_kind, CurrentKind::Unknown);
-        assert_eq!(unknown.target_version, "0.5.1-19-beta");
+        assert_eq!(unknown.target_version, "0.5.6-21-beta");
         assert!(!unknown.update_available);
     }
 

@@ -1,6 +1,6 @@
 # Nuitka++ 开发规划
 
-> 2026-12-31 按当前代码修订：版本 0.5.1-19（Beta），图形编程模式已进入 RC.2，极端模式处于 RC.1，检查更新已接入；`cargo test --lib` 251 passed / 6 ignored，`cargo clippy --all-targets -- -D warnings` 全绿，前端测试 32 passed。
+> 2027-01-01 按当前代码修订：版本 0.5.6-21（Beta），图形编程模式已进入 RC.2，极端模式处于 RC.1，检查更新已接入；`cargo test --lib` 259 passed / 6 ignored，`cargo clippy --all-targets -- -D warnings` 全绿，前端测试 40 passed。
 
 ## 先说几条硬的
 
@@ -169,4 +169,4 @@ Rust 用管道接住 Nuitka 的输出，逐行推给前端，而不是等编译�
 
 ---
 
-本文档 2026-12-31 按现状修订（0.5.1-19 Beta，图形模式 RC.2、极端模式 RC.1，检查更新已接入），原稿由 蓝色大肥鱼（DeepSeek） 整理生成。
+本文档 2027-01-01 按现状修订（0.5.6-21 Beta，图形模式 RC.2、极端模式 RC.1，检查更新已接入），原稿由 蓝色大肥鱼（DeepSeek） 整理生成。

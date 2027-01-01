@@ -1,13 +1,31 @@
 {
   "schema": 1,
-  "latest": "0.5.1-19-beta",
+  "latest": "0.5.6-21-beta",
   "recommended": "0.5.0-13-beta",
-  "recommendation": "推荐从 Releases 安装 0.5.0-13-beta（Beta 版）：这是目前最新公开发布的版本，带安装包可直接使用。0.5.1-19-beta 是目前源码里的 Beta 调试版（自编译），只建议开发者自行编译体验。",
+  "recommendation": "推荐从 Releases 安装 0.5.0-13-beta（Beta 版）：这是目前最新公开发布的版本，带安装包可直接使用。0.5.6-21-beta 是目前源码里的 Beta 调试版（自编译），只建议开发者自行编译体验。",
   "sources": {
     "github": "https://raw.githubusercontent.com/Nuln-Studio/Nuitka_/master/versions.json",
     "gitee": "https://gitee.com/nuln-studio/Nuitka_/raw/master/versions.json"
   },
   "releases": [
+    {
+      "version": "0.5.6-21-beta",
+      "date": "2027-01-01",
+      "channel": "beta",
+      "category": "beta-debug",
+      "title": "启动自动更新与预设体系升级",
+      "summary": "启动时自动检查更新并按构建通道比较；打包预设支持完整字段、元数据、严格校验与继承。",
+      "notes": [
+        "启动时自动检查更新（默认开启，可在设置「启动与更新」关闭）：转圈检查窗口，有新版本提示前往 GitHub Releases，无新版本或失败 5 秒倒计时并可直接进入",
+        "检查更新自动识别当前构建通道：tag 发布版只与最新已发布版比较，自编译版与最新源码版比较，未收录版本按自编译通道处理",
+        "打包预设升级：内置 9 套预设并补全全部表单字段，插件结构化；支持 tags/platforms 元数据、extends 链式继承与严格校验",
+        "版本更新为 0.5.6-21（Beta）；关于页版本号、向导页脚同步"
+      ],
+      "download": {
+        "github": "https://github.com/Nuln-Studio/Nuitka_/releases",
+        "gitee": "https://gitee.com/nuln-studio/Nuitka_"
+      }
+    },
     {
       "version": "0.5.1-19-beta",
       "date": "2026-12-31",
@@ -21,9 +39,6 @@
         "设置面板改动实时回写图形模型，旧命令自动标记为待刷新；未修改字段不再误判，清空或空值的图形积木与顺序得以保留",
         "附加参数解析结果与 v2 快照保持一致；单向互斥双向拦截，模式切换递归清理依赖积木",
         "设置中修改 Python 或编译器后刷新图形环境和参数目录",
-        "启动时自动检查更新（默认开启，可在设置「启动与更新」关闭）：转圈检查窗口，有新版本提示前往 GitHub Releases，无新版本或失败 5 秒倒计时并可直接进入",
-        "检查更新自动识别当前构建通道：tag 发布版只与最新已发布版比较，自编译版与最新源码版比较，未收录版本按自编译通道处理",
-        "打包预设升级：内置 9 套预设并补全全部表单字段，插件结构化；支持 tags/platforms 元数据、extends 链式继承与严格校验",
         "版本更新为 0.5.1-19（Beta）；关于页版本号、向导页脚同步"
       ],
       "download": {
