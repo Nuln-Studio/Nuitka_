@@ -203,6 +203,7 @@ See [项目结构.md](项目结构.md) for the full directory tree and design co
 | [docs/CLI详细上手说明.Eng.md](docs/CLI详细上手说明.Eng.md) | CLI from zero: environment check, first build, config file, CI and exit codes |
 | [docs/图形编程模式.Eng.md](docs/图形编程模式.Eng.md) | Graph mode: entry, drag and trash, parameter docs, sync with standard mode |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | Extreme mode (Chinese): the four action classes, goals and profiles, the four gates and rollback, reporting and auditing |
+| [docs/预设测试报告.md](docs/预设测试报告.md) | Preset test report (Chinese): list validation, previews, real builds and inheritance check for all nine built-ins |
 | [更新摘要.txt](更新摘要.txt) | Release notes by version (Chinese; latest entry 0.5.6-21) |
 | [versions.json](versions.json) | Version manifest: per-version categories, recommendation and download links (the data source for the in-app update check) |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | Feedback receiver: Pages Functions, KV, email notifications and admin page |

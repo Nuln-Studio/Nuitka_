@@ -201,6 +201,7 @@ nuitka-rs/
 | [docs/CLI详细上手说明.md](docs/CLI详细上手说明.md) | 命令行从零上手：环境检查、最小例子、配置文件、CI 与退出码 |
 | [docs/图形编程模式.md](docs/图形编程模式.md) | 图形编程模式：入口、拖拽与垃圾桶、参数文档、和标准模式的同步 |
 | [docs/禁忌模式.md](docs/禁忌模式.md) | 极端模式：剥 / 关 / 删 / 压四类动作、目标与档位、四道门禁与回滚、报告与审计 |
+| [docs/预设测试报告.md](docs/预设测试报告.md) | 9 套内置预设的列表校验、命令预览、真实编译与继承机制测试记录 |
 | [更新摘要.txt](更新摘要.txt) | 各版本更新摘要（最新条目 0.5.6-21） |
 | [versions.json](versions.json) | 版本清单：各版本分类、推荐与下载入口（程序内「检查更新」的数据源） |
 | [server/feedback-pages/README.md](nuitka-rs/server/feedback-pages/README.md) | 反馈接收端：Pages Functions、KV、邮件通知与管理页 |
