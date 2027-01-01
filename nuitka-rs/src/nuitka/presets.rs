@@ -197,16 +197,16 @@ fn validate_preset_value(value: &serde_json::Value) -> Result<(), String> {
         "python",
         "compiler",
     ] {
-        if let Some(item) = object.get(key) {
-            if !item.is_string() {
-                return Err(format!("{key} 必须是字符串"));
-            }
+        if let Some(item) = object.get(key)
+            && !item.is_string()
+        {
+            return Err(format!("{key} 必须是字符串"));
         }
     }
-    if let Some(item) = object.get("version") {
-        if !item.is_u64() {
-            return Err("version 必须是整数".to_string());
-        }
+    if let Some(item) = object.get("version")
+        && !item.is_u64()
+    {
+        return Err("version 必须是整数".to_string());
     }
     if let Some(item) = object.get("tags") {
         string_array(item, "tags")?;
@@ -214,10 +214,10 @@ fn validate_preset_value(value: &serde_json::Value) -> Result<(), String> {
     if let Some(item) = object.get("platforms") {
         string_array(item, "platforms")?;
     }
-    if let Some(item) = object.get("extends") {
-        if item.as_str().unwrap_or_default().trim().is_empty() {
-            return Err("extends 不能为空".to_string());
-        }
+    if let Some(item) = object.get("extends")
+        && item.as_str().unwrap_or_default().trim().is_empty()
+    {
+        return Err("extends 不能为空".to_string());
     }
 
     let Some(form_value) = object.get("form") else {
@@ -885,7 +885,7 @@ mod tests {
         assert_eq!(imported.form.plugins, vec!["pyqt6", "upx"]);
         assert_eq!(imported.form.include_data_dirs, vec!["assets=assets"]);
         assert_eq!(imported.form.mode, "onefile");
-        assert_eq!(imported.form.smoke, true);
+        assert!(imported.form.smoke);
         std::fs::remove_dir_all(&root).ok();
     }
 
@@ -907,7 +907,7 @@ mod tests {
         let imported = load_in(&root, "leaf").expect("加载链式继承");
         assert_eq!(imported.form.mode, "standalone");
         assert_eq!(imported.form.console, "disable");
-        assert_eq!(imported.form.smoke, false);
+        assert!(!imported.form.smoke);
 
         std::fs::write(
             dir.join("cycle-a.json"),
