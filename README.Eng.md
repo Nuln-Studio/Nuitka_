@@ -49,7 +49,7 @@ After the environment check, choose Standard Mode or Graph Programming Mode. If 
 - **Graph programming mode (RC.2)**: Nuitka flags become blocks you can search, drag, reorder, drag back to the library, or drop into the trash (required blocks cannot be deleted); conflicts grey out automatically; right-click for parameter details; refresh and copy the command from the right panel
 - **Extreme mode (RC.1)**: scroll the risk agreement to the bottom, drag the slider all the way right, then click the red confirm button — only then can the switch be turned on; every build then asks what this run is for (smaller size / faster start / balanced) and applies measure / prune / disable / delete / compress to the product, with four gates per profile and a full rollback if any gate fails
 - **Two-way mode sync**: blocks carry back into the standard form; `extra` arguments in the form become blocks where possible; preset management and config import/export still live under Complete Settings
-- **Build presets**: console / PySide6 / PyQt6 / Tkinter / Pygame / debug builds, stored as JSON next to the exe — editable and resettable
+- **Build presets**: nine built-ins (console, debug, PySide6, PyQt6, Tkinter, Pygame, desktop with data files, admin tool, desktop release); the JSON covers every form field and supports `tags` / `platforms` / `extends`
 - **Post-build smoke run**: launches the product once; missing modules or an instant crash are reported with the reason instead of "build succeeded but double-click does nothing"
 - **Progress, not log spam**: during the build you get a progress ring plus stage text; errors surface in a dialog with the reason, and full output goes to `nuitka-rs.log` next to the executable
 - **Chinese-path rescue**: when a build fails and the script / output / temp path contains CJK, you can enable "retry in an all-ASCII workspace" in Settings (off by default, workspace cleaned up afterwards)
@@ -131,6 +131,22 @@ Presets sit at the bottom of the project page and can be switched off in Setting
 "Settings → 预设 JSON" row opens the folder or imports an external config. Applying a preset asks
 for company / product / file version / product version (copyright optional) and shows the command
 that will run.
+
+Preset JSON uses the same format as an exported config plus optional `name`, `description`, `tags`, `platforms` and `extends` metadata. `form` covers every field and plugins live in the `plugins` array. `extends` names the base preset by file name or Chinese title; a child only lists its differences, and chains are allowed. Missing bases, inheritance cycles, unknown fields, invalid values and conflicting combinations make a preset invalid and block applying it. For example:
+
+```json
+{
+  "tool": "Nuitka++",
+  "name": "My PyQt tool",
+  "extends": "gui-pyqt6",
+  "tags": ["gui"],
+  "platforms": ["windows"],
+  "form": {
+    "console": "force",
+    "include_data_dirs": ["assets=assets"]
+  }
+}
+```
 
 ## Requirements
 
