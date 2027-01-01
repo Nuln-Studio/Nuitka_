@@ -98,6 +98,32 @@ impl Category {
     }
 }
 
+/// 当前运行的构建类型：清单里带 Release tag 的是 tag 发布版，其余是自编译版。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CurrentKind {
+    Release,
+    SelfCompiled,
+    Unknown,
+}
+
+impl CurrentKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Release => "release",
+            Self::SelfCompiled => "self-compiled",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Release => "tag 发布版",
+            Self::SelfCompiled => "自编译版",
+            Self::Unknown => "未收录版本",
+        }
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Release {
     pub version: String,
@@ -141,6 +167,11 @@ pub(crate) struct UpdateCheck {
     pub recommended_version: String,
     pub recommendation: String,
     pub update_available: bool,
+    /// 当前版本在清单里识别出的通道：release / self-compiled / unknown
+    pub current_kind: String,
+    pub current_kind_label: String,
+    /// 当前通道实际需要比较的版本：tag 发布版看 recommended，自编译版看 latest
+    pub target_version: String,
     pub releases: Vec<Release>,
     /// `gitee` / `github`
     pub source: String,
@@ -157,12 +188,18 @@ struct ParsedManifest {
     recommended: String,
     recommendation: String,
     update_available: bool,
+    current_kind: CurrentKind,
+    target_version: String,
     releases: Vec<Release>,
 }
 
 fn parse_version(text: &str) -> Result<Version, String> {
     let trimmed = text.trim();
     Version::parse(trimmed).map_err(|_| format!("版本号不合法：{text}"))
+}
+
+fn has_release_info(release: &Release) -> bool {
+    !release.release.url.trim().is_empty() || !release.release.tag.trim().is_empty()
 }
 
 /// 旧清单没写 category 时按版本号和 Release 信息推断，新清单直接校验显式分类。
@@ -181,8 +218,7 @@ fn resolve_category(release: &Release) -> Result<Category, String> {
             .version
             .to_ascii_lowercase()
             .ends_with("-beta");
-    let has_release = !release.release.url.trim().is_empty()
-        || !release.release.tag.trim().is_empty();
+    let has_release = has_release_info(release);
     Ok(if is_beta {
         if has_release {
             Category::Beta
@@ -228,10 +264,6 @@ fn parse_manifest(text: &str, current: &str) -> Result<ParsedManifest, String> {
         left.cmp(&right)
     });
 
-    let latest_version = parse_version(&releases[0].version)?;
-    let current_version = parse_version(current)?;
-    let update_available = current_version < latest_version;
-
     let latest = releases[0].version.clone();
     // 推荐的版本必须在清单里；没写或写错时退回最新版。
     let recommended = if !manifest.recommended.trim().is_empty()
@@ -243,6 +275,37 @@ fn parse_manifest(text: &str, current: &str) -> Result<ParsedManifest, String> {
     } else {
         latest.clone()
     };
+    let release_target = releases
+        .iter()
+        .find(|item| item.version == recommended && has_release_info(item))
+        .map(|item| item.version.clone())
+        .or_else(|| {
+            releases
+                .iter()
+                .find(|item| has_release_info(item))
+                .map(|item| item.version.clone())
+        })
+        .unwrap_or_else(|| latest.clone());
+
+    let current_version = parse_version(current)?;
+    let current_kind = releases
+        .iter()
+        .find(|item| item.version == current.trim())
+        .map(|item| {
+            if has_release_info(item) {
+                CurrentKind::Release
+            } else {
+                CurrentKind::SelfCompiled
+            }
+        })
+        .unwrap_or(CurrentKind::Unknown);
+    let target_version = match current_kind {
+        // tag 发布版只和最新已发布版比较，不能把源码里的 beta-debug 当成可升级版本。
+        CurrentKind::Release => release_target,
+        // 自编译版和清单里还没收录的版本看最新源码版。
+        CurrentKind::SelfCompiled | CurrentKind::Unknown => latest.clone(),
+    };
+    let update_available = current_version < parse_version(&target_version)?;
 
     let recommendation = if manifest.recommendation.trim().is_empty() {
         if update_available {
@@ -259,6 +322,8 @@ fn parse_manifest(text: &str, current: &str) -> Result<ParsedManifest, String> {
         recommended,
         recommendation,
         update_available,
+        current_kind,
+        target_version,
         releases,
     })
 }
@@ -325,6 +390,9 @@ fn finish(
         recommended_version: parsed.recommended,
         recommendation: parsed.recommendation,
         update_available: parsed.update_available,
+        current_kind: parsed.current_kind.as_str().to_string(),
+        current_kind_label: parsed.current_kind.label().to_string(),
+        target_version: parsed.target_version,
         releases: parsed.releases,
         source: source.to_string(),
         source_label: source_label.to_string(),
@@ -401,6 +469,9 @@ mod tests {
         assert_eq!(parsed.latest, "0.5.1-19-beta");
         // 推荐的是最新已发布版本，不是源码里的自编译调试版。
         assert_eq!(parsed.recommended, "0.5.0-13-beta");
+        assert_eq!(parsed.current_kind, CurrentKind::SelfCompiled);
+        assert_eq!(parsed.target_version, "0.5.1-19-beta");
+        assert!(!parsed.update_available);
         assert!(parsed.releases.len() >= 10);
         assert!(!parsed.recommendation.is_empty());
 
@@ -482,13 +553,20 @@ mod tests {
     }
 
     #[test]
-    fn update_available_compares_prerelease_numbers() {
+    fn update_available_respects_the_current_channel() {
         let text = repo_manifest();
-        assert!(
-            parse_manifest(&text, "0.5.0-13-beta")
-                .unwrap()
-                .update_available
-        );
+        // 最新已发布版只和已发布通道比较，不会被更新的自编译源码版催更。
+        let release = parse_manifest(&text, "0.5.0-13-beta").unwrap();
+        assert_eq!(release.current_kind, CurrentKind::Release);
+        assert_eq!(release.target_version, "0.5.0-13-beta");
+        assert!(!release.update_available);
+
+        // 自编译版只和最新源码版比较。
+        let old_debug = parse_manifest(&text, "0.5.1-16-beta").unwrap();
+        assert_eq!(old_debug.current_kind, CurrentKind::SelfCompiled);
+        assert_eq!(old_debug.target_version, "0.5.1-19-beta");
+        assert!(old_debug.update_available);
+
         assert!(
             parse_manifest(&text, "0.5.0-14-beta")
                 .unwrap()
@@ -499,21 +577,32 @@ mod tests {
                 .unwrap()
                 .update_available
         );
-        assert!(
-            parse_manifest(&text, "0.5.1-16-beta")
-                .unwrap()
-                .update_available
-        );
-        assert!(
-            !parse_manifest(&text, "0.5.1-19-beta")
-                .unwrap()
-                .update_available
-        );
-        assert!(
-            !parse_manifest(&text, "0.6.0")
-                .unwrap()
-                .update_available
-        );
+        let latest_debug = parse_manifest(&text, "0.5.1-19-beta").unwrap();
+        assert_eq!(latest_debug.target_version, "0.5.1-19-beta");
+        assert!(!latest_debug.update_available);
+
+        let unknown = parse_manifest(&text, "0.6.0").unwrap();
+        assert_eq!(unknown.current_kind, CurrentKind::Unknown);
+        assert_eq!(unknown.target_version, "0.5.1-19-beta");
+        assert!(!unknown.update_available);
+    }
+
+    #[test]
+    fn outdated_tag_release_targets_the_latest_published_version_not_source_beta() {
+        let text = r#"{
+            "schema": 1,
+            "recommended": "2.0.0",
+            "releases": [
+                {"version":"2.1.0-beta","channel":"beta"},
+                {"version":"2.0.0","channel":"stable","release":{"tag":"v2.0.0"}},
+                {"version":"1.9.0","channel":"stable","release":{"tag":"v1.9.0"}}
+            ]
+        }"#;
+        let parsed = parse_manifest(text, "1.9.0").unwrap();
+        assert_eq!(parsed.current_kind, CurrentKind::Release);
+        assert_eq!(parsed.target_version, "2.0.0");
+        assert!(parsed.update_available);
+        assert!(!parsed.recommendation.contains("2.1.0-beta"));
     }
 
     #[test]
@@ -631,6 +720,9 @@ mod tests {
         assert_eq!(result.latest_version, "2.0.0");
         assert_eq!(result.recommended_version, "2.0.0");
         assert_eq!(result.current_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(result.current_kind, "unknown");
+        assert_eq!(result.current_kind_label, "未收录版本");
+        assert_eq!(result.target_version, "2.0.0");
         assert!(result.update_available);
         assert!(result.notice.is_empty());
         assert_eq!(result.releases[0].version, "2.0.0");

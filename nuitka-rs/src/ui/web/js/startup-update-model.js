@@ -8,6 +8,17 @@ function errorText(error) {
   return error.message || JSON.stringify(error);
 }
 
+function currentKindLabel(result) {
+  const label = String(result && result.current_kind_label || '').trim();
+  if (label) return label;
+  switch (result && result.current_kind) {
+    case 'release': return 'tag 发布版';
+    case 'self-compiled': return '自编译版';
+    case 'unknown': return '未收录版本';
+    default: return '';
+  }
+}
+
 /**
  * 把 check_updates 的返回值（或错误）整理成启动窗口要显示的状态。
  * - 有新版本：提示前往 GitHub Releases，不自动进入，由用户决定。
@@ -16,6 +27,10 @@ function errorText(error) {
 export function startupUpdateOutcome(result, error) {
   const current = String(result && result.current_version || '');
   const latest = String(result && result.latest_version || '');
+  const target = String(result && result.target_version || latest);
+  const kind = currentKindLabel(result);
+  const currentText = current ? (kind ? kind + ' v' + current : '版本 v' + current) : '';
+  const currentLead = current ? (kind ? '当前为' + currentText : '当前' + currentText) : '';
 
   if (error) {
     return {
@@ -32,20 +47,20 @@ export function startupUpdateOutcome(result, error) {
     return {
       kind: 'update',
       title: '发现新版本',
-      message: current && latest
-        ? '当前版本 v' + current + '，最新版本 v' + latest + '。建议前往 GitHub Releases 下载更新。'
+      message: currentLead && target
+        ? currentLead + '，发现新版本 v' + target + '。建议前往 GitHub Releases 下载更新。'
         : '建议前往 GitHub Releases 下载新版本。',
-      detail: current && latest ? '当前版本 v' + current + ' · 最新版本 v' + latest : '',
+      detail: currentText && target ? '当前' + currentText + ' · 目标版本 v' + target : '',
       autoEnter: false,
       releases: true,
     };
   }
 
   let detail = '';
-  if (current && latest && current !== latest) {
-    detail = '当前版本 v' + current + ' 比清单里的最新版本 v' + latest + ' 还新，可能使用的是开发版。';
+  if (currentText && target && current !== target) {
+    detail = '当前' + currentText + ' 比该通道最新版本 v' + target + ' 还新，可能使用的是开发版。';
   } else if (current) {
-    detail = '当前已是最新版本 v' + current + '。';
+    detail = '当前' + currentText + ' 已是该通道最新版本。';
   }
   return {
     kind: 'none',

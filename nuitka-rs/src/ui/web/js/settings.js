@@ -255,14 +255,23 @@ function renderUpdate(result) {
     ? UPDATE_CATEGORIES[releaseCategory(currentRelease)]
     : null;
 
+  const target = String(result.target_version || latest || recommended);
+  const kindLabel = String(result.current_kind_label || '').trim();
+  const currentText = current
+    ? (kindLabel ? kindLabel + ' v' + current : 'v' + current)
+    : '';
   let status = '';
   if (result.update_available) {
-    status = '发现新版本：当前 v' + current + '，最新 v' + latest + '，推荐升级到 v' + recommended + '。';
-  } else if (current === latest) {
-    status = '当前已是最新版本 v' + current
+    status = currentText
+      ? '发现新版本：当前' + currentText + '，可更新到 v' + target + '。'
+      : '发现新版本：可更新到 v' + target + '。';
+  } else if (currentText && current === target) {
+    status = '当前' + currentText + ' 已是该通道最新版本'
       + (currentMeta ? ' · ' + currentMeta.label : '') + '。';
+  } else if (currentText && target) {
+    status = '当前' + currentText + ' 比该通道最新版本 v' + target + ' 还新，可能用的是开发版。';
   } else {
-    status = '当前版本 v' + current + ' 比清单里的最新版本 v' + latest + ' 还新，可能用的是开发版。';
+    status = '当前版本 v' + current + ' 已是该通道最新版本。';
   }
   if ($('updateStatus')) $('updateStatus').textContent = status;
   const source = $('updateSource');
