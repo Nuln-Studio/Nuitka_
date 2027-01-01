@@ -1,0 +1,47 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "图形界面发布版：单文件、隐藏控制台、LTO 开启，并预填版本号占位，公司名和产品名在套用时填写",
+  "tags": [
+    "gui",
+    "release",
+    "lto"
+  ],
+  "platforms": [
+    "windows"
+  ],
+  "name": "桌面发布版",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "onefile",
+    "console": "disable",
+    "progress": true,
+    "download": true,
+    "smoke": true,
+    "python_hint": true,
+    "degrade": true,
+    "ascii_retry": false,
+    "extra": "",
+    "plugins": [],
+    "include_packages": [],
+    "include_modules": [],
+    "include_data_dirs": [],
+    "include_data_files": [],
+    "uac_admin": false,
+    "uac_uiaccess": false,
+    "company_name": "",
+    "product_name": "",
+    "file_version": "1.0.0.0",
+    "product_version": "1.0.0.0",
+    "copyright": "",
+    "jobs": 0,
+    "no_compression": false,
+    "lto": "yes"
+  },
+  "python": "",
+  "compiler": ""
+}

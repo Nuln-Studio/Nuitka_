@@ -1,0 +1,47 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "Windows 工具：单文件、保留控制台、请求管理员权限（UAC）",
+  "tags": [
+    "windows",
+    "uac",
+    "admin"
+  ],
+  "platforms": [
+    "windows"
+  ],
+  "name": "管理员权限工具",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "onefile",
+    "console": "force",
+    "progress": true,
+    "download": true,
+    "smoke": true,
+    "python_hint": true,
+    "degrade": true,
+    "ascii_retry": false,
+    "extra": "",
+    "plugins": [],
+    "include_packages": [],
+    "include_modules": [],
+    "include_data_dirs": [],
+    "include_data_files": [],
+    "uac_admin": true,
+    "uac_uiaccess": false,
+    "company_name": "",
+    "product_name": "",
+    "file_version": "",
+    "product_version": "",
+    "copyright": "",
+    "jobs": 0,
+    "no_compression": false,
+    "lto": ""
+  },
+  "python": "",
+  "compiler": ""
+}

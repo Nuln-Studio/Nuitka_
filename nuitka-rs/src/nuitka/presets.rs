@@ -32,6 +32,18 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
         "debug-standalone.json",
         include_str!("../../presets/debug-standalone.json"),
     ),
+    (
+        "gui-data-files.json",
+        include_str!("../../presets/gui-data-files.json"),
+    ),
+    (
+        "windows-admin.json",
+        include_str!("../../presets/windows-admin.json"),
+    ),
+    (
+        "desktop-release.json",
+        include_str!("../../presets/desktop-release.json"),
+    ),
 ];
 
 #[derive(Debug, Clone, serde::Serialize)]

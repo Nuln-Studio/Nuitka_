@@ -1,0 +1,48 @@
+{
+  "tool": "Nuitka++",
+  "version": 1,
+  "saved_unix": "",
+  "description": "图形界面（通用）：单文件、隐藏控制台，预设把 assets 目录按原结构带入产物（按项目实际路径修改）",
+  "tags": [
+    "gui",
+    "data"
+  ],
+  "platforms": [
+    "windows"
+  ],
+  "name": "带数据文件的桌面程序",
+  "form": {
+    "script": "",
+    "out_dir": "",
+    "name": "",
+    "icon": "",
+    "mode": "onefile",
+    "console": "disable",
+    "progress": true,
+    "download": true,
+    "smoke": true,
+    "python_hint": true,
+    "degrade": true,
+    "ascii_retry": false,
+    "extra": "",
+    "plugins": [],
+    "include_packages": [],
+    "include_modules": [],
+    "include_data_dirs": [
+      "assets=assets"
+    ],
+    "include_data_files": [],
+    "uac_admin": false,
+    "uac_uiaccess": false,
+    "company_name": "",
+    "product_name": "",
+    "file_version": "",
+    "product_version": "",
+    "copyright": "",
+    "jobs": 0,
+    "no_compression": false,
+    "lto": ""
+  },
+  "python": "",
+  "compiler": ""
+}
